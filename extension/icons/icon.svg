@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <polygon points="18,4 110,4 124,18 124,110 110,124 18,124 4,110 4,18" fill="#0D1419" stroke="#26343B" stroke-width="2"/>
+  <circle cx="64" cy="64" r="52" stroke="#15FFFF" stroke-width="2" stroke-dasharray="21.78 21.78" stroke-linecap="round"/>
+  <circle cx="64" cy="64" r="44" stroke="#15FFFF" stroke-width="1.5" stroke-dasharray="10 10" stroke-linecap="round" opacity="0.7"/>
+  <path d="M64 30 L91.3 47 L91.3 81 L64 98 L36.7 81 L36.7 47 Z" stroke="#15FFFF" stroke-width="1.8" stroke-linejoin="round"/>
+  <text x="64" y="67" text-anchor="middle" dominant-baseline="central" fill="#15FFFF" font-family="Cinzel Decorative, Georgia, serif" font-size="38">Ψ</text>
+</svg>

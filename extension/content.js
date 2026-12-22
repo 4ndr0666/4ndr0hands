@@ -1,6 +1,8 @@
 // extension/content.js — 4NDR0HANDS in-page DOM dehydrator + deterministic controller + 3LG approval gate
 (() => {
   'use strict';
+  if (globalThis.__ANDR0HANDS_LOADED__) return;
+  globalThis.__ANDR0HANDS_LOADED__ = true;
   const Core = globalThis.SukDomCore;
   const SELECTOR = [
     'a[href]', 'button', 'input', 'textarea', 'select',

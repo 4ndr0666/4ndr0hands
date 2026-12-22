@@ -60,22 +60,39 @@ async function planWithOllama(prompt, domDump) {
   return JSON.parse(cleaned);
 }
 
+async function sendToTab(tabId, message) {
+  try {
+    return await chrome.tabs.sendMessage(tabId, message);
+  } catch (err) {
+    const text = String(err?.message || err);
+    if (!text.includes('Receiving end does not exist')) throw err;
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ['dom-core.js', 'content.js'],
+    });
+    return await chrome.tabs.sendMessage(tabId, message);
+  }
+}
+
 async function handleRpc(msg) {
   if (msg.cmd === 'ping') return { ok: true, pong: Date.now(), ext_id: chrome.runtime.id };
 
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.id || !tab.url) return { ok: false, error: 'no_active_tab' };
+  if (!/^https?:\/\//i.test(tab.url)) {
+    return { ok: false, error: 'tab_not_scriptable', url: tab.url };
+  }
   if (!isOriginAllowed(tab.url)) return { ok: false, error: 'origin_not_allowlisted', url: tab.url };
 
   if (msg.cmd === 'ask') {
-    const domDump = await chrome.tabs.sendMessage(tab.id, { source: '4ndr0hands', cmd: 'dump' });
+    const domDump = await sendToTab(tab.id, { source: '4ndr0hands', cmd: 'dump' });
     if (!domDump?.ok) return { ok: false, error: domDump?.error || 'dump_failed' };
     const packet = await planWithOllama(msg.payload?.prompt || '', domDump);
     packet.require_approval = true;
-    return await chrome.tabs.sendMessage(tab.id, { source: '4ndr0hands', cmd: 'run', payload: packet });
+    return await sendToTab(tab.id, { source: '4ndr0hands', cmd: 'run', payload: packet });
   }
 
-  return await chrome.tabs.sendMessage(tab.id, {
+  return await sendToTab(tab.id, {
     source: '4ndr0hands',
     cmd: msg.cmd,
     payload: msg.payload ?? null,
