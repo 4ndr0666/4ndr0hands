@@ -1,10 +1,11 @@
-// extension/background.js — 4NDR0HANDS MV3 service worker: authenticated WS bridge + Ollama proxy
+// extension/background.js — 4NDR0HANDS MV3 service worker: authenticated WS bridge + LLM proxy (Ollama / Modal)
 
 const DEFAULTS = {
   port: 17777,
   token: '',
   ollamaUrl: 'http://127.0.0.1:11434/v1/chat/completions',
   ollamaModel: 'qwen2.5-coder:7b',
+  llmApiKey: '',
   allowlist: '',
 };
 
@@ -33,27 +34,32 @@ function isOriginAllowed(urlStr) {
   }
 }
 
-async function planWithOllama(prompt, domDump) {
+async function planWithLlm(prompt, domDump) {
+  await loadConfig();
   const sys = [
     'You are a strict browser action planner. Return ONLY a JSON object:',
-    '{"ops":[{"op":"click|input|select|scroll|wait","index":1,"value":""}],"expected_dom_hash":"<hash>"}',
+    '{"ops":[{"op":"click|input|select|scroll|wait","index":1,"value":""}]}',
     'Use only element indexes present in the provided DOM list. No markdown fences, no prose.',
   ].join(' ');
 
+  const headers = { 'Content-Type': 'application/json' };
+  const apiKey = String(cfg.llmApiKey || '').trim();
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
   const res = await fetch(cfg.ollamaUrl, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(30000),
+    headers,
+    signal: AbortSignal.timeout(90000),
     body: JSON.stringify({
       model: cfg.ollamaModel,
       temperature: 0,
       messages: [
         { role: 'system', content: sys },
-        { role: 'user', content: JSON.stringify({ task: prompt, url: domDump.url, dom_hash: domDump.dom_hash, elements: domDump.elements }) },
+        { role: 'user', content: JSON.stringify({ task: prompt, url: domDump.url, elements: domDump.elements }) },
       ],
     }),
   });
-  if (!res.ok) throw new Error(`ollama_http_${res.status}`);
+  if (!res.ok) throw new Error(`llm_http_${res.status}`);
   const data = await res.json();
   const text = String(data?.choices?.[0]?.message?.content || '').trim();
   const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
@@ -77,6 +83,7 @@ async function sendToTab(tabId, message) {
 async function handleRpc(msg) {
   if (msg.cmd === 'ping') return { ok: true, pong: Date.now(), ext_id: chrome.runtime.id };
 
+  await loadConfig();
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.id || !tab.url) return { ok: false, error: 'no_active_tab' };
   if (!/^https?:\/\//i.test(tab.url)) {
@@ -87,7 +94,8 @@ async function handleRpc(msg) {
   if (msg.cmd === 'ask') {
     const domDump = await sendToTab(tab.id, { source: '4ndr0hands', cmd: 'dump' });
     if (!domDump?.ok) return { ok: false, error: domDump?.error || 'dump_failed' };
-    const packet = await planWithOllama(msg.payload?.prompt || '', domDump);
+    const packet = await planWithLlm(msg.payload?.prompt || '', domDump);
+    packet.expected_dom_hash = domDump.dom_hash;
     packet.require_approval = true;
     return await sendToTab(tab.id, { source: '4ndr0hands', cmd: 'run', payload: packet });
   }

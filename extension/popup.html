@@ -11,8 +11,8 @@
     <span class="rivet tr" aria-hidden="true"></span>
     <span class="rivet bl" aria-hidden="true"></span>
     <span class="rivet br" aria-hidden="true"></span>
-    <svg class="perimeter-traces" viewBox="0 0 352 420" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M18 4 H120 M232 4 H334 M18 416 H110 M242 416 H334" stroke="#26343B" stroke-width="1" fill="none" />
+    <svg class="perimeter-traces" viewBox="0 0 352 460" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M18 4 H120 M232 4 H334 M18 456 H110 M242 456 H334" stroke="#26343B" stroke-width="1" fill="none" />
     </svg>
 
     <header class="chamfer-box header-plate">
@@ -41,7 +41,7 @@
       </div>
     </section>
 
-    <h2 class="panel-slash">01 // BRIDGE &amp; OLLAMA</h2>
+    <h2 class="panel-slash">01 // BRIDGE &amp; LLM</h2>
 
     <div class="field-group">
       <label class="field-label" for="port">BRIDGE PORT (127.0.0.1)</label>
@@ -54,13 +54,18 @@
     </div>
 
     <div class="field-group">
-      <label class="field-label" for="ollamaUrl">OLLAMA ENDPOINT</label>
-      <span class="chamfer-box input-recess"><input id="ollamaUrl" type="text" value="http://127.0.0.1:11434/v1/chat/completions" aria-label="Ollama endpoint URL"></span>
+      <label class="field-label" for="ollamaUrl">LLM ENDPOINT (OLLAMA / MODAL)</label>
+      <span class="chamfer-box input-recess"><input id="ollamaUrl" type="text" value="http://127.0.0.1:11434/v1/chat/completions" aria-label="LLM endpoint URL"></span>
     </div>
 
     <div class="field-group">
-      <label class="field-label" for="ollamaModel">LOCAL QWEN MODEL</label>
-      <span class="chamfer-box input-recess"><input id="ollamaModel" type="text" value="qwen2.5-coder:7b" aria-label="Local Qwen model tag"></span>
+      <label class="field-label" for="ollamaModel">MODEL ID</label>
+      <span class="chamfer-box input-recess"><input id="ollamaModel" type="text" value="qwen2.5-coder:7b" aria-label="Model ID"></span>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="llmApiKey">API KEY (BLANK = LOCAL OLLAMA)</label>
+      <span class="chamfer-box input-recess"><input id="llmApiKey" type="password" placeholder="optional Bearer key for Modal vLLM" aria-label="LLM API key"></span>
     </div>
 
     <div class="field-group">

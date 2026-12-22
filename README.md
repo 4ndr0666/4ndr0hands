@@ -4,7 +4,8 @@ Zero-dependency **Arch Linux + Thorium + Hyprland** browser-hands bridge with a 
 
 - **Zero `node_modules`, zero bundler, zero build step.**
 - **Mode 1 — Direct Gemini Relay:** `4ndr0hands dump | wl-copy` → paste dehydrated DOM to Gemini → pipe deterministic JSON action packet into `4ndr0hands run -` (zero local LLM tokens).
-- **Mode 2 — Local Ollama Qwen:** `4ndr0hands ask "fill the form"` routes through Thorium's MV3 background service worker to `http://127.0.0.1:11434/v1/chat/completions` (zero CORS/CSP/PNA issues).
+- **Mode 2A — Local Ollama Qwen:** `4ndr0hands ask "fill the form"` routes through Thorium's MV3 background service worker to `http://127.0.0.1:11434/v1/chat/completions` (zero CORS/CSP/PNA issues).
+- **Mode 2B — Serverless Modal vLLM Qwen (Zero Local GPU):** Deploy `modal/serve_qwen.py` on Modal (`L4` GPU, `scaledown_window=180`, Bearer-key gated) and paste the `*.modal.run/v1/chat/completions` endpoint + API key into the popup.
 - **Fail-closed security:** `0600` Unix socket + `0600` 256-bit session token, `Origin: chrome-extension://<ID>` pinning (blocks CSWSH), pre-dehydration password/CC/token redaction, `dom_hash` drift check, and a 3lectric6lass recessed `ALLOW [ENTER] / CANCEL [ESC]` approval gate.
 
 ## Quick Start (Arch / Thorium / Hyprland)
@@ -31,6 +32,29 @@ Zero-dependency **Arch Linux + Thorium + Hyprland** browser-hands bridge with a 
    ln -sfn "$PWD/bin/4ndr0hands.mjs" "$HOME/.local/bin/4ndr0hands"
    ```
 
+## Serverless Qwen on Modal (No Local Ollama)
+
+1. **Create a Bearer API key secret (prevents public credit drain on `*.modal.run`):**
+   ```bash
+   KEY="$(openssl rand -hex 24)"
+   printf '%s\n' "$KEY" | wl-copy
+   modal secret create 4ndr0hands-vllm-secret VLLM_API_KEY="$KEY"
+   ```
+2. **Deploy the vLLM server:**
+   ```bash
+   modal deploy modal/serve_qwen.py
+   ```
+3. **Pre-warm once** so `Qwen/Qwen2.5-Coder-7B-Instruct` caches into the persistent `4ndr0hands-hf-cache` volume:
+   ```bash
+   curl -sS -H "Authorization: Bearer $KEY" \
+     "https://<your-modal-user>--4ndr0hands-qwen-serve.modal.run/v1/models"
+   ```
+4. **Configure the `4NDR0HANDS` popup in Thorium:**
+   - **LLM ENDPOINT:** `https://<your-modal-user>--4ndr0hands-qwen-serve.modal.run/v1/chat/completions`
+   - **MODEL ID:** `Qwen/Qwen2.5-Coder-7B-Instruct`
+   - **API KEY:** paste `$KEY`
+   - Click **CONNECT BRIDGE** (reload the unpacked extension first if upgrading).
+
 ## CLI Usage
 
 ```bash
@@ -39,6 +63,6 @@ Zero-dependency **Arch Linux + Thorium + Hyprland** browser-hands bridge with a 
 4ndr0hands dump | wl-copy                  # Copy redacted dehydrated DOM to Wayland clipboard
 4ndr0hands run packet.json                 # Execute deterministic JSON action packet
 echo '{"ops":[{"op":"click","index":3}]}' | 4ndr0hands run -
-4ndr0hands ask "select the latest release" # Plan via local Ollama Qwen + approval gate
+4ndr0hands ask "select the latest release" # Plan via Ollama or Modal Qwen + approval gate
 4ndr0hands stop                            # Abort active run and clear overlay
 ```

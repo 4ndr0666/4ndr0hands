@@ -9,7 +9,7 @@ const RUNTIME_DIR = process.env.XDG_RUNTIME_DIR || `/tmp/4ndr0hands-${process.ge
 const SOCK_PATH = process.env.ANDR0HANDS_SOCK || path.join(RUNTIME_DIR, '4ndr0hands.sock');
 
 const args = process.argv.slice(2);
-let timeoutMs = 15000;
+let timeoutMs = null;
 const positional = [];
 
 for (let i = 0; i < args.length; i++) {
@@ -27,6 +27,10 @@ const cmd = positional[0];
 if (!cmd) {
   console.error('ERR: missing command (ping|status|dump|run|ask|stop)');
   process.exit(2);
+}
+
+if (timeoutMs === null) {
+  timeoutMs = cmd === 'ask' ? 95000 : 15000;
 }
 
 let payload = null;
