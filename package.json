@@ -13,6 +13,8 @@
   },
   "scripts": {
     "bridge": "node ./bin/4ndr0hands-bridge.mjs",
-    "test": "node ./test/bridge.test.mjs && node ./test/controller.test.mjs && node ./test/ui-parity.test.mjs"
+    "test": "node ./test/bridge.test.mjs && node ./test/controller.test.mjs && node ./test/ui-parity.test.mjs",
+    "verify:syntax": "node --check ./bin/4ndr0hands.mjs && node --check ./bin/4ndr0hands-bridge.mjs && node --check ./extension/background.js && node --check ./extension/content.js && node --check ./extension/dom-core.js && node --check ./extension/popup.js",
+    "verify:all": "npm run verify:syntax && npm test"
   }
 }
