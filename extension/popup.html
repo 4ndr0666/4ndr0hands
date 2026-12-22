@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>4NDR0HANDS</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="chamfer-box chassis">
+    <span class="rivet tl" aria-hidden="true"></span>
+    <span class="rivet tr" aria-hidden="true"></span>
+    <span class="rivet bl" aria-hidden="true"></span>
+    <span class="rivet br" aria-hidden="true"></span>
+    <svg class="perimeter-traces" viewBox="0 0 352 420" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M18 4 H120 M232 4 H334 M18 416 H110 M242 416 H334" stroke="#26343B" stroke-width="1" fill="none" />
+    </svg>
+
+    <header class="chamfer-box header-plate">
+      <div class="chamfer-box glyph-well" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 128 128" fill="none">
+          <circle cx="64" cy="64" r="52" stroke="#15FFFF" stroke-width="2" stroke-dasharray="21.78 21.78" stroke-linecap="round" />
+          <circle cx="64" cy="64" r="44" stroke="#15FFFF" stroke-width="1.5" stroke-dasharray="10 10" stroke-linecap="round" opacity="0.7" />
+          <path d="M64 30 L91.3 47 L91.3 81 L64 98 L36.7 81 L36.7 47 Z" stroke="#15FFFF" stroke-width="1.5" stroke-linejoin="round" fill="none" />
+          <text x="64" y="67" text-anchor="middle" dominant-baseline="central" fill="#15FFFF" font-family="Cinzel Decorative, Georgia, serif" font-size="38">Ψ</text>
+        </svg>
+      </div>
+      <div>
+        <h1 class="brand-title">4NDR0HANDS</h1>
+        <p class="brand-sub">THORIUM DOM BRIDGE // 3LG v1.1</p>
+      </div>
+    </header>
+
+    <section class="telemetry-row" aria-label="Bridge telemetry">
+      <div id="bridgeChip" class="chamfer-box telemetry-chip">
+        <span class="chip-label">BRIDGE LINK</span>
+        <span id="bridgeState" class="chip-value">OFFLINE</span>
+      </div>
+      <div class="chamfer-box telemetry-chip">
+        <span class="chip-label">EXT ID</span>
+        <span id="extId" class="chip-value">PENDING</span>
+      </div>
+    </section>
+
+    <h2 class="panel-slash">01 // BRIDGE &amp; OLLAMA</h2>
+
+    <div class="field-group">
+      <label class="field-label" for="port">BRIDGE PORT (127.0.0.1)</label>
+      <span class="chamfer-box input-recess"><input id="port" type="number" value="17777" aria-label="Bridge port"></span>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="token">SESSION TOKEN (4ndr0hands.token)</label>
+      <span class="chamfer-box input-recess"><input id="token" type="password" placeholder="paste 64-char hex token" aria-label="Session token"></span>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="ollamaUrl">OLLAMA ENDPOINT</label>
+      <span class="chamfer-box input-recess"><input id="ollamaUrl" type="text" value="http://127.0.0.1:11434/v1/chat/completions" aria-label="Ollama endpoint URL"></span>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="ollamaModel">LOCAL QWEN MODEL</label>
+      <span class="chamfer-box input-recess"><input id="ollamaModel" type="text" value="qwen2.5-coder:7b" aria-label="Local Qwen model tag"></span>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="allowlist">ORIGIN ALLOWLIST (BLANK = ACTIVE TAB)</label>
+      <span class="chamfer-box input-recess"><input id="allowlist" type="text" placeholder="https://github.com,https://modal.com" aria-label="Origin allowlist"></span>
+    </div>
+
+    <div class="action-row">
+      <button id="save" type="button" class="chamfer-box btn-chamfer btn-primary" aria-label="Save configuration and connect bridge">CONNECT BRIDGE</button>
+      <button id="disconnect" type="button" class="chamfer-box btn-chamfer btn-destructive" aria-label="Disconnect bridge">DROP</button>
+    </div>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

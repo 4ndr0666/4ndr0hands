@@ -1,0 +1,18 @@
+{
+  "name": "4ndr0hands",
+  "version": "0.1.0",
+  "description": "Zero-dependency CLI + Origin-pinned WebSocket bridge + Thorium MV3 DOM agent (3lectric6lass v1.1 UI, Gemini relay + local Ollama Qwen)",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "bin": {
+    "4ndr0hands": "./bin/4ndr0hands.mjs",
+    "4ndr0hands-bridge": "./bin/4ndr0hands-bridge.mjs"
+  },
+  "scripts": {
+    "bridge": "node ./bin/4ndr0hands-bridge.mjs",
+    "test": "node ./test/bridge.test.mjs && node ./test/controller.test.mjs && node ./test/ui-parity.test.mjs"
+  }
+}
