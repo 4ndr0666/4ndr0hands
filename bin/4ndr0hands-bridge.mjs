@@ -227,7 +227,7 @@ const unixServer = net.createServer((client) => {
     }
 
     const id = crypto.randomUUID();
-    const timeoutMs = Math.min(Math.max(Number(req.timeoutMs) || 15000, 1000), 240000);
+    const timeoutMs = Math.min(Math.max(Number(req.timeoutMs) || 15000, 1000), 360000);
     const timer = setTimeout(() => {
       if (pending.has(id)) {
         pending.delete(id);

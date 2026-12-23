@@ -10,13 +10,16 @@ const SOCK_PATH = process.env.ANDR0HANDS_SOCK || path.join(RUNTIME_DIR, '4ndr0ha
 
 const args = process.argv.slice(2);
 let timeoutMs = null;
+let maxSteps = null;
 const positional = [];
 
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--timeout' && args[i + 1]) {
     timeoutMs = Number(args[++i]);
+  } else if (args[i] === '--max-steps' && args[i + 1]) {
+    maxSteps = Number(args[++i]);
   } else if (args[i] === '-h' || args[i] === '--help') {
-    console.log('Usage: 4ndr0hands [--timeout ms] <ping|status|dump|run <file|->|ask <prompt>|stop>');
+    console.log('Usage: 4ndr0hands [--timeout ms] [--max-steps N] <ping|status|dump|run <file|->|ask <prompt>|stop>');
     process.exit(0);
   } else {
     positional.push(args[i]);
@@ -30,7 +33,7 @@ if (!cmd) {
 }
 
 if (timeoutMs === null) {
-  timeoutMs = cmd === 'ask' ? 185000 : 15000;
+  timeoutMs = cmd === 'ask' ? 300000 : 15000;
 }
 
 let payload = null;
@@ -54,6 +57,7 @@ if (cmd === 'status') {
     process.exit(2);
   }
   payload = { prompt };
+  if (Number.isFinite(maxSteps) && maxSteps >= 1) payload.maxSteps = Math.floor(maxSteps);
 } else if (!['ping', 'dump', 'stop'].includes(cmd)) {
   console.error(`ERR: unknown command '${cmd}'`);
   process.exit(2);

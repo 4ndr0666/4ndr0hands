@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "4NDR0HANDS",
-  "version": "0.1.0",
-  "description": "Suckless DOM-dehydrating browser hands for Arch/Thorium/Hyprland (3lectric6lass v1.1).",
+  "version": "1.2.0",
+  "description": "Suckless multi-step DOM-dehydrating browser hands for Arch/Thorium/Hyprland (3lectric6lass v1.1).",
   "permissions": [
     "activeTab",
     "tabs",

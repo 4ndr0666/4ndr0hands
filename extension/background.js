@@ -1,4 +1,7 @@
-// extension/background.js — 4NDR0HANDS MV3 service worker: authenticated WS bridge + LLM proxy (Ollama / Modal)
+// extension/background.js — 4NDR0HANDS MV3 service worker: authenticated WS bridge + multi-step ReAct loop
+import './dom-core.js';
+
+const Core = globalThis.SukDomCore;
 
 const DEFAULTS = {
   port: 17777,
@@ -13,6 +16,7 @@ let ws = null;
 let wsAuthed = false;
 let manualDrop = false;
 let cfg = { ...DEFAULTS };
+let activeTaskAbort = null;
 
 async function loadConfig() {
   const stored = await chrome.storage.local.get(Object.keys(DEFAULTS));
@@ -34,28 +38,67 @@ function isOriginAllowed(urlStr) {
   }
 }
 
-async function planWithLlm(prompt, domDump) {
+function sleepAbortable(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(new Error('aborted')); return; }
+    const t = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(t);
+      reject(new Error('aborted'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function planStepWithLlm(prompt, domDump, history, step, maxSteps, signal) {
   await loadConfig();
   const sys = [
-    'You are a strict browser action planner. Return ONLY a JSON object:',
-    '{"ops":[{"op":"click|input|select|scroll|wait","index":1,"value":""}]}',
-    'Use only element indexes present in the provided DOM list. No markdown fences, no prose.',
-  ].join(' ');
+    'You are a strict multi-step browser action planner.',
+    'Return ONLY a raw JSON object (no markdown fences, no prose):',
+    '{"thought":"brief reason","ops":[...]}',
+    'Allowed ops:',
+    '{"op":"click","index":N}',
+    '{"op":"input","index":N,"value":"text"}',
+    '{"op":"select","index":N,"value":"option"}',
+    '{"op":"press_key","index":N,"key":"Enter|Tab|Space|Escape|ArrowDown|ArrowUp|Backspace"}',
+    '{"op":"scroll","dy":500}',
+    '{"op":"wait","ms":500}',
+    '{"op":"done","summary":"concise completion result"}',
+    'Rules: Use ONLY element indexes present in the current DOM. Emit 1-4 deterministic ops that apply to the CURRENT DOM; after a modal opens or navigation occurs, stop the batch so the next step observes the fresh DOM. When the user goal is complete, emit {"op":"done","summary":"..."}.',
+  ].join('\n');
+
+  const compactDom = Core.serializeCompactDom(domDump);
+  const historyBlock = history.length
+    ? history.map((h) => `Step ${h.step}: ${h.thought || ''} -> ${JSON.stringify(h.ops)} [${h.ok ? 'OK' : h.error}]`).join('\n')
+    : 'None';
+
+  const userContent = [
+    `GOAL: ${prompt}`,
+    `STEP: ${step}/${maxSteps}`,
+    `PREVIOUS STEPS:\n${historyBlock}`,
+    `CURRENT PAGE DOM:\n${compactDom}`,
+  ].join('\n\n');
 
   const headers = { 'Content-Type': 'application/json' };
   const apiKey = String(cfg.llmApiKey || '').trim();
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
+  const timeoutSignal = AbortSignal.timeout(180000);
+  const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+
   const res = await fetch(cfg.ollamaUrl, {
     method: 'POST',
     headers,
-    signal: AbortSignal.timeout(180000),
+    signal: combinedSignal,
     body: JSON.stringify({
       model: cfg.ollamaModel,
       temperature: 0,
       messages: [
         { role: 'system', content: sys },
-        { role: 'user', content: JSON.stringify({ task: prompt, url: domDump.url, elements: domDump.elements }) },
+        { role: 'user', content: userContent },
       ],
     }),
   });
@@ -80,8 +123,120 @@ async function sendToTab(tabId, message) {
   }
 }
 
+async function setHud(tabId, text) {
+  try {
+    await sendToTab(tabId, { source: '4ndr0hands', cmd: 'status_hud', payload: { text } });
+  } catch {}
+}
+
+async function dumpWithRetry(tabId, signal) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (signal?.aborted) throw new Error('aborted');
+    try {
+      const res = await sendToTab(tabId, { source: '4ndr0hands', cmd: 'dump' });
+      if (res?.ok) return res;
+      lastErr = res?.error || 'dump_failed';
+    } catch (err) {
+      lastErr = String(err?.message || err);
+    }
+    await sleepAbortable(400, signal);
+  }
+  throw new Error(String(lastErr || 'dump_failed'));
+}
+
+async function runAskLoop(initialTab, payload) {
+  const prompt = String(payload?.prompt || '').trim();
+  if (!prompt) return { ok: false, error: 'missing_prompt' };
+  const maxSteps = Math.min(Math.max(Number(payload?.maxSteps) || 8, 1), 16);
+
+  if (activeTaskAbort) {
+    try { activeTaskAbort.abort(); } catch {}
+  }
+  activeTaskAbort = new AbortController();
+  const signal = activeTaskAbort.signal;
+
+  const history = [];
+  let taskApproved = false;
+  let lastOrigin = new URL(initialTab.url).origin;
+  let tabId = initialTab.id;
+
+  try {
+    for (let step = 1; step <= maxSteps; step++) {
+      if (signal.aborted) return { ok: false, error: 'aborted', steps: history };
+
+      const tab = await chrome.tabs.get(tabId);
+      if (!tab?.url || !/^https?:\/\//i.test(tab.url)) {
+        return { ok: false, error: 'tab_not_scriptable', url: tab?.url, steps: history };
+      }
+      if (!isOriginAllowed(tab.url)) {
+        return { ok: false, error: 'origin_not_allowlisted', url: tab.url, steps: history };
+      }
+      const curOrigin = new URL(tab.url).origin;
+      if (curOrigin !== lastOrigin) {
+        taskApproved = false; // Fail-closed: re-gate on cross-origin navigation
+        lastOrigin = curOrigin;
+      }
+
+      await setHud(tabId, `STEP ${step}/${maxSteps} // OBSERVING`);
+      const domDump = await dumpWithRetry(tabId, signal);
+
+      await setHud(tabId, `STEP ${step}/${maxSteps} // THINKING`);
+      const plan = await planStepWithLlm(prompt, domDump, history, step, maxSteps, signal);
+      const ops = Array.isArray(plan) ? plan : plan?.ops;
+      const thought = typeof plan?.thought === 'string' ? plan.thought.slice(0, 160) : '';
+
+      if (!Array.isArray(ops) || ops.length === 0) {
+        return { ok: false, error: 'llm_returned_empty_ops', steps: history };
+      }
+
+      if (ops[0]?.op === 'done') {
+        const summary = ops[0].summary || thought || 'Task completed.';
+        history.push({ step, thought, ops, ok: true });
+        return { ok: true, done: true, summary, steps: history, url: domDump.url };
+      }
+
+      await setHud(tabId, `STEP ${step}/${maxSteps} // EXECUTING`);
+      const packet = {
+        ops,
+        expected_dom_hash: domDump.dom_hash,
+        require_approval: !taskApproved,
+        allow_task_option: !taskApproved,
+      };
+      const execRes = await sendToTab(tabId, { source: '4ndr0hands', cmd: 'run', payload: packet });
+      if (!execRes?.ok) {
+        history.push({ step, thought, ops, ok: false, error: execRes?.error || 'exec_failed' });
+        return { ok: false, error: execRes?.error || 'exec_failed', steps: history, url: domDump.url };
+      }
+
+      if (execRes.task_approved === true) taskApproved = true;
+      history.push({ step, thought, ops, ok: true });
+
+      if (execRes.done) {
+        return { ok: true, done: true, summary: execRes.summary || thought || 'Task completed.', steps: history, url: execRes.url };
+      }
+
+      await sleepAbortable(450, signal);
+    }
+
+    return { ok: true, done: false, summary: `Reached maxSteps (${maxSteps}).`, steps: history };
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err), steps: history };
+  } finally {
+    await setHud(tabId, '');
+    if (activeTaskAbort?.signal === signal) activeTaskAbort = null;
+  }
+}
+
 async function handleRpc(msg) {
   if (msg.cmd === 'ping') return { ok: true, pong: Date.now(), ext_id: chrome.runtime.id };
+
+  if (msg.cmd === 'stop') {
+    if (activeTaskAbort) {
+      try { activeTaskAbort.abort(); } catch {}
+      activeTaskAbort = null;
+    }
+  }
 
   await loadConfig();
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -92,12 +247,7 @@ async function handleRpc(msg) {
   if (!isOriginAllowed(tab.url)) return { ok: false, error: 'origin_not_allowlisted', url: tab.url };
 
   if (msg.cmd === 'ask') {
-    const domDump = await sendToTab(tab.id, { source: '4ndr0hands', cmd: 'dump' });
-    if (!domDump?.ok) return { ok: false, error: domDump?.error || 'dump_failed' };
-    const packet = await planWithLlm(msg.payload?.prompt || '', domDump);
-    packet.expected_dom_hash = domDump.dom_hash;
-    packet.require_approval = true;
-    return await sendToTab(tab.id, { source: '4ndr0hands', cmd: 'run', payload: packet });
+    return await runAskLoop(tab, msg.payload);
   }
 
   return await sendToTab(tab.id, {
@@ -150,6 +300,14 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type === '4ndr0hands_abort_task') {
+    if (activeTaskAbort) {
+      try { activeTaskAbort.abort(); } catch {}
+      activeTaskAbort = null;
+    }
+    sendResponse({ ok: true });
+    return false;
+  }
   if (msg?.type === '4ndr0hands_popup_status') {
     sendResponse({ connected: Boolean(ws && ws.readyState === WebSocket.OPEN && wsAuthed), extId: chrome.runtime.id });
     return false;

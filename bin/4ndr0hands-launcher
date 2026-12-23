@@ -17,7 +17,7 @@ fi
 
 [ -n "$input" ] || exit 0
 
-# Strip optional leading "4ndr0hands " or "ask " if typed out of habit
+# Strip optional leading "4ndr0hands " if typed out of habit
 case "$input" in
   "4ndr0hands "*) input="${input#4ndr0hands }" ;;
 esac
@@ -38,19 +38,38 @@ case "$input" in
     ;;
   "ask "*)
     prompt="${input#ask }"
-    notify-send -t 4000 "4NDR0HANDS" "Planning: $prompt"
+    notify-send -t 4000 "4NDR0HANDS" "Running: $prompt"
     out=$("$BIN" ask "$prompt" 2>&1)
     rc=$?
     ;;
   *)
-    notify-send -t 4000 "4NDR0HANDS" "Planning: $input"
+    notify-send -t 4000 "4NDR0HANDS" "Running: $input"
     out=$("$BIN" ask "$input" 2>&1)
     rc=$?
     ;;
 esac
 
+msg=$(printf '%s' "$out" | node -e '
+const fs = require("fs");
+const raw = fs.readFileSync(0, "utf8").trim();
+try {
+  const j = JSON.parse(raw);
+  if (j.summary) {
+    const n = Array.isArray(j.steps) ? ` (${j.steps.length} steps)` : "";
+    process.stdout.write(`${j.summary}${n}`);
+  } else if (j.error) {
+    process.stdout.write(`Error: ${j.error}`);
+  } else {
+    process.stdout.write(raw.slice(0, 240));
+  }
+} catch {
+  process.stdout.write(raw.slice(0, 240));
+}
+' 2>/dev/null)
+[ -n "$msg" ] || msg="$out"
+
 if [ "$rc" -eq 0 ]; then
-  notify-send -t 5000 "4NDR0HANDS [OK]" "$out"
+  notify-send -t 5000 "4NDR0HANDS [OK]" "$msg"
 else
-  notify-send -u critical -t 6000 "4NDR0HANDS [ERR]" "$out"
+  notify-send -u critical -t 6000 "4NDR0HANDS [ERR]" "$msg"
 fi

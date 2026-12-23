@@ -1,12 +1,17 @@
-// extension/dom-core.js — Pure DOM dehydration, secret redaction, and packet validation
-// Loaded before content.js in Thorium; importable via createRequire in Node tests.
+// extension/dom-core.js — Pure DOM dehydration, secret redaction, compact serialization, and packet validation
+// Loaded before content.js in Thorium; importable in background.js (ESM) and Node tests.
 (function (root) {
   'use strict';
 
   const SENSITIVE_TYPE_RE = /^password$/i;
   const SENSITIVE_AC_RE = /cc-|credit|card|cvc|cvv|current-password|new-password|one-time-code/i;
-  const SENSITIVE_ATTR_RE = /passw|secret|token|api[_-]?key|cvv|cvc|ssn|pin\b/i;
-  const ALLOWED_OPS = new Set(['click', 'input', 'select', 'scroll', 'wait']);
+  const SENSITIVE_ATTR_RE = /passw|secret|token|api[_-]?key|cvv|cvc|ssn|\bpin\b/i;
+  const INPUT_TAGS = new Set(['input', 'textarea']);
+  const ALLOWED_OPS = new Set(['click', 'input', 'select', 'press_key', 'scroll', 'wait', 'done']);
+  const ALLOWED_KEYS = new Set([
+    'Enter', 'Tab', 'Escape', 'Space', ' ',
+    'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Backspace',
+  ]);
 
   function fnv1aHex(str) {
     let h = 0x811c9dc5;
@@ -18,10 +23,14 @@
   }
 
   function isSensitiveField(meta) {
+    const tag = String(meta.tag || '').toLowerCase();
     const type = String(meta.type || '');
+    if (SENSITIVE_TYPE_RE.test(type)) return true;
+    const editable = INPUT_TAGS.has(tag) || meta.role === 'textbox' || meta.role === 'combobox' || meta.contentEditable === true;
+    if (!editable) return false;
     const ac = String(meta.autocomplete || '');
     const ident = `${meta.name || ''} ${meta.id || ''} ${meta.ariaLabel || ''}`;
-    return SENSITIVE_TYPE_RE.test(type) || SENSITIVE_AC_RE.test(ac) || SENSITIVE_ATTR_RE.test(ident);
+    return SENSITIVE_AC_RE.test(ac) || SENSITIVE_ATTR_RE.test(ident);
   }
 
   function sanitizeNodeMeta(raw) {
@@ -50,6 +59,39 @@
     return fnv1aHex(sig);
   }
 
+  function escapeAttr(val) {
+    return String(val).replace(/"/g, "'").replace(/\s+/g, ' ').trim();
+  }
+
+  function serializeCompactDom(domDump) {
+    const lines = [
+      `URL: ${domDump.url || ''}`,
+      `TITLE: ${String(domDump.title || '').slice(0, 120)}`,
+    ];
+    if (domDump.scroll && typeof domDump.scroll.y === 'number') {
+      const y = domDump.scroll.y;
+      const maxY = domDump.scroll.maxY || 0;
+      const pct = maxY > 0 ? Math.round((y / maxY) * 100) : 100;
+      lines.push(`SCROLL: y=${y}/${maxY} (${pct}%)`);
+    }
+    for (const el of domDump.elements || []) {
+      const attrs = [];
+      if (el.type && el.type !== 'button') attrs.push(`type="${escapeAttr(el.type)}"`);
+      if (el.role) attrs.push(`role="${escapeAttr(el.role)}"`);
+      if (el.aria) attrs.push(`aria="${escapeAttr(el.aria)}"`);
+      if (el.placeholder) attrs.push(`placeholder="${escapeAttr(el.placeholder)}"`);
+      if (el.value !== undefined) attrs.push(`value="${escapeAttr(el.value)}"`);
+      if (el.sensitive) attrs.push('sensitive="true"');
+      const attrStr = attrs.length ? ` ${attrs.join(' ')}` : '';
+      if (el.text) {
+        lines.push(`[${el.index}]<${el.tag}${attrStr}>${el.text}</${el.tag}>`);
+      } else {
+        lines.push(`[${el.index}]<${el.tag}${attrStr} />`);
+      }
+    }
+    return lines.join('\n');
+  }
+
   function validatePacket(packet) {
     const ops = Array.isArray(packet) ? packet : packet?.ops;
     if (!Array.isArray(ops) || ops.length === 0) {
@@ -70,8 +112,14 @@
       if (step.op === 'input' && typeof step.value !== 'string') {
         return { ok: false, error: `missing_input_value_at_${i}` };
       }
+      if (step.op === 'press_key' && (typeof step.key !== 'string' || !ALLOWED_KEYS.has(step.key))) {
+        return { ok: false, error: `invalid_key_at_${i}` };
+      }
       if (step.op === 'wait' && (typeof step.ms !== 'number' || step.ms < 0 || step.ms > 10000)) {
         return { ok: false, error: `invalid_wait_ms_at_${i}` };
+      }
+      if (step.op === 'done' && step.summary !== undefined && typeof step.summary !== 'string') {
+        return { ok: false, error: `invalid_done_summary_at_${i}` };
       }
     }
     return {
@@ -79,10 +127,18 @@
       ops,
       expected_dom_hash: typeof packet?.expected_dom_hash === 'string' ? packet.expected_dom_hash : null,
       require_approval: packet?.require_approval !== false,
+      allow_task_option: packet?.allow_task_option === true,
     };
   }
 
-  const api = { fnv1aHex, isSensitiveField, sanitizeNodeMeta, computeDomHash, validatePacket };
+  const api = {
+    fnv1aHex,
+    isSensitiveField,
+    sanitizeNodeMeta,
+    computeDomHash,
+    serializeCompactDom,
+    validatePacket,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SukDomCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

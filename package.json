@@ -1,7 +1,7 @@
 {
   "name": "4ndr0hands",
-  "version": "0.1.0",
-  "description": "Zero-dependency CLI + Origin-pinned WebSocket bridge + Thorium MV3 DOM agent (3lectric6lass v1.1 UI, Gemini relay + local Ollama Qwen)",
+  "version": "1.2.0",
+  "description": "Zero-dependency CLI + Origin-pinned WebSocket bridge + Thorium MV3 multi-step DOM agent (3lectric6lass v1.1 UI, Gemini relay + Modal vLLM / Ollama Qwen)",
   "type": "module",
   "license": "MIT",
   "engines": {
