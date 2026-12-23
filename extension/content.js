@@ -4,6 +4,7 @@
   if (globalThis.__ANDR0HANDS_LOADED__) return;
   globalThis.__ANDR0HANDS_LOADED__ = true;
   const Core = globalThis.SukDomCore;
+  const SVG_NS = 'http://www.w3.org/2000/svg';
   const SELECTOR = [
     'a[href]', 'button', 'input', 'textarea', 'select',
     '[role="button"]', '[role="link"]', '[role="textbox"]',
@@ -16,7 +17,11 @@
   let lastDomHash = '';
   let aborted = false;
   let activeOverlay = null;
-  let statusOverlay = null;
+  let statusHost = null;
+  let statusRefs = null;
+  let statusStartedAt = 0;
+  let statusTickTimer = null;
+  let statusAutoClearTimer = null;
 
   function isVisible(el) {
     const style = window.getComputedStyle(el);
@@ -79,32 +84,218 @@
   }
 
   function clearStatus() {
-    if (statusOverlay) {
-      statusOverlay.remove();
-      statusOverlay = null;
-    }
+    if (statusTickTimer) { clearInterval(statusTickTimer); statusTickTimer = null; }
+    if (statusAutoClearTimer) { clearTimeout(statusAutoClearTimer); statusAutoClearTimer = null; }
+    if (statusHost) { statusHost.remove(); statusHost = null; }
+    statusRefs = null;
+    statusStartedAt = 0;
   }
 
-  function showStatus(text) {
-    clearStatus();
-    if (!text) return;
-    const bar = document.createElement('div');
-    bar.dataset['4ndr0handsHud'] = '1';
-    bar.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483646;pointer-events:auto;background:#0D1419;color:#C7D1D5;border:1px solid #26343B;border-left:2px solid #15FFFF;padding:6px 10px;display:flex;gap:10px;align-items:center;font:12px/1.4 "JetBrains Mono",monospace;';
-    const label = document.createElement('span');
-    label.textContent = `4NDR0HANDS // ${text}`;
+  function buildGlyphSvg() {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 128 128');
+    svg.setAttribute('width', '28');
+    svg.setAttribute('height', '28');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', '#15FFFF');
+    svg.setAttribute('stroke-width', '3');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add('glyph-svg');
+
+    const r1 = document.createElementNS(SVG_NS, 'path');
+    r1.setAttribute('class', 'glyph-ring-1');
+    r1.setAttribute('d', 'M 64,12 A 52,52 0 1 1 63.9,12 Z');
+    r1.setAttribute('stroke-dasharray', '21.78 21.78');
+    r1.setAttribute('stroke-width', '2.5');
+
+    const r2 = document.createElementNS(SVG_NS, 'path');
+    r2.setAttribute('class', 'glyph-ring-2');
+    r2.setAttribute('d', 'M 64,20 A 44,44 0 1 1 63.9,20 Z');
+    r2.setAttribute('stroke-dasharray', '10 10');
+    r2.setAttribute('stroke-width', '1.8');
+    r2.setAttribute('opacity', '0.7');
+
+    const hex = document.createElementNS(SVG_NS, 'path');
+    hex.setAttribute('class', 'glyph-hex');
+    hex.setAttribute('d', 'M64 30 L91.3 47 L91.3 81 L64 98 L36.7 81 L36.7 47 Z');
+
+    const psi = document.createElementNS(SVG_NS, 'text');
+    psi.setAttribute('x', '64');
+    psi.setAttribute('y', '67');
+    psi.setAttribute('text-anchor', 'middle');
+    psi.setAttribute('dominant-baseline', 'middle');
+    psi.setAttribute('fill', '#15FFFF');
+    psi.setAttribute('stroke', 'none');
+    psi.setAttribute('font-size', '56');
+    psi.setAttribute('font-weight', '700');
+    psi.setAttribute('font-family', "'Cinzel Decorative', Georgia, serif");
+    psi.setAttribute('class', 'glyph-core-psi');
+    psi.textContent = '\u03A8';
+
+    svg.append(r1, r2, hex, psi);
+    return svg;
+  }
+
+  function formatElapsed(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function ensureStatusHud() {
+    if (statusHost && statusRefs) return statusRefs;
+    const host = document.createElement('div');
+    host.dataset['4ndr0handsHud'] = '1';
+    host.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483646;pointer-events:auto;';
+    const shadow = host.attachShadow({ mode: 'open' });
+
+    const style = document.createElement('style');
+    style.textContent = `
+      @keyframes a4-spin-cw { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+      @keyframes a4-spin-ccw { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+      .hud {
+        min-width: 280px;
+        max-width: 390px;
+        background: #0D1419;
+        color: #C7D1D5;
+        border: 1px solid #26343B;
+        border-left: 2px solid #15FFFF;
+        padding: 9px 12px;
+        font: 12px/1.4 "JetBrains Mono", ui-monospace, monospace;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+        clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+      }
+      .hud.state-error { border-left-color: #E32655; }
+      .hud.state-done { border-left-color: #15FFFF; }
+      .row { display: flex; align-items: center; gap: 10px; }
+      .glyph-wrap { flex: 0 0 28px; height: 28px; display: flex; align-items: center; justify-content: center; }
+      .glyph-svg { display: block; overflow: visible; }
+      .glyph-ring-1, .glyph-ring-2 { transform-origin: 64px 64px; }
+      .hud.state-running .glyph-ring-1 { animation: a4-spin-cw 2.8s linear infinite; }
+      .hud.state-running .glyph-ring-2 { animation: a4-spin-ccw 5.2s linear infinite; }
+      .hud.state-error .glyph-svg { stroke: #E32655; }
+      .hud.state-error .glyph-core-psi { fill: #E32655; }
+      .meta { flex: 1 1 auto; min-width: 0; }
+      .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .phase { color: #D6E0E3; font-weight: 700; letter-spacing: 0.04em; font-size: 11px; }
+      .hud.state-error .phase { color: #FF6B8B; }
+      .timer { color: #15FFFF; font-size: 11px; font-variant-numeric: tabular-nums; }
+      .detail { color: #9FB3BC; font-size: 11px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .log { margin-top: 6px; padding-top: 5px; border-top: 1px solid #1C2930; display: flex; flex-direction: column; gap: 2px; }
+      .log:empty { display: none; }
+      .log-item { color: #7C929B; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .stop-btn {
+        flex: 0 0 auto;
+        background: #080D11;
+        color: #C7D1D5;
+        border: 1px solid #E32655;
+        padding: 3px 8px;
+        cursor: pointer;
+        font: 600 10px "Orbitron", "JetBrains Mono", monospace;
+        letter-spacing: 0.05em;
+      }
+      .stop-btn:hover { background: #261019; color: #FFFFFF; }
+      @media (prefers-reduced-motion: reduce) {
+        .hud.state-running .glyph-ring-1,
+        .hud.state-running .glyph-ring-2 { animation: none; }
+      }
+    `;
+
+    const card = document.createElement('div');
+    card.className = 'hud state-running';
+
+    const row = document.createElement('div');
+    row.className = 'row';
+
+    const glyphWrap = document.createElement('div');
+    glyphWrap.className = 'glyph-wrap';
+    glyphWrap.appendChild(buildGlyphSvg());
+
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+
+    const top = document.createElement('div');
+    top.className = 'top';
+    const phaseEl = document.createElement('span');
+    phaseEl.className = 'phase';
+    const timerEl = document.createElement('span');
+    timerEl.className = 'timer';
+    timerEl.textContent = '00:00';
+    top.append(phaseEl, timerEl);
+
+    const detailEl = document.createElement('div');
+    detailEl.className = 'detail';
+
+    meta.append(top, detailEl);
+
     const stopBtn = document.createElement('button');
+    stopBtn.className = 'stop-btn';
     stopBtn.textContent = 'STOP';
-    stopBtn.style.cssText = 'background:#080D11;color:#C7D1D5;border:1px solid #E32655;padding:3px 7px;cursor:pointer;font:600 10px "Orbitron","JetBrains Mono",monospace;';
     stopBtn.addEventListener('click', () => {
       aborted = true;
       clearOverlay();
       clearStatus();
       chrome.runtime.sendMessage({ type: '4ndr0hands_abort_task' }).catch(() => {});
     });
-    bar.append(label, stopBtn);
-    document.documentElement.appendChild(bar);
-    statusOverlay = bar;
+
+    row.append(glyphWrap, meta, stopBtn);
+
+    const logEl = document.createElement('div');
+    logEl.className = 'log';
+
+    card.append(row, logEl);
+    shadow.append(style, card);
+    document.documentElement.appendChild(host);
+
+    statusHost = host;
+    statusStartedAt = Date.now();
+    statusTickTimer = setInterval(() => {
+      if (statusRefs && statusStartedAt > 0) {
+        statusRefs.timerEl.textContent = formatElapsed(Date.now() - statusStartedAt);
+      }
+    }, 1000);
+
+    statusRefs = { card, phaseEl, timerEl, detailEl, logEl, stopBtn };
+    return statusRefs;
+  }
+
+  function showStatus(payload) {
+    if (!payload || (!payload.text && !payload.phase)) {
+      clearStatus();
+      return;
+    }
+    if (statusAutoClearTimer) {
+      clearTimeout(statusAutoClearTimer);
+      statusAutoClearTimer = null;
+    }
+
+    const refs = ensureStatusHud();
+    const state = payload.state || 'running';
+    refs.card.className = `hud state-${state}`;
+
+    const stepPrefix = payload.step && payload.maxSteps
+      ? `STEP ${payload.step}/${payload.maxSteps} // `
+      : '';
+    refs.phaseEl.textContent = payload.phase ? `${stepPrefix}${payload.phase}` : payload.text;
+    refs.detailEl.textContent = payload.detail || '';
+    refs.stopBtn.textContent = state === 'running' ? 'STOP' : 'CLOSE';
+
+    refs.logEl.textContent = '';
+    const entries = Array.isArray(payload.log) ? payload.log.slice(-3) : [];
+    for (const line of entries) {
+      const div = document.createElement('div');
+      div.className = 'log-item';
+      div.textContent = String(line);
+      refs.logEl.appendChild(div);
+    }
+
+    if (state === 'done' || state === 'error') {
+      if (statusTickTimer) { clearInterval(statusTickTimer); statusTickTimer = null; }
+      statusAutoClearTimer = setTimeout(() => clearStatus(), state === 'error' ? 6000 : 4500);
+    }
   }
 
   function promptApproval(el, summary, allowTaskOption) {
@@ -122,7 +313,7 @@
       }
 
       const bar = document.createElement('div');
-      bar.style.cssText = 'position:fixed;top:12px;right:12px;pointer-events:auto;background:#0D1419;color:#C7D1D5;border:1px solid #26343B;border-left:2px solid #15FFFF;padding:8px 12px;display:flex;gap:8px;align-items:center;';
+      bar.style.cssText = 'position:fixed;top:92px;right:12px;pointer-events:auto;background:#0D1419;color:#C7D1D5;border:1px solid #26343B;border-left:2px solid #15FFFF;padding:8px 12px;display:flex;gap:8px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,0.55);';
       const label = document.createElement('span');
       label.textContent = `4NDR0HANDS // ${summary}`;
       const allowBtn = document.createElement('button');
@@ -325,8 +516,7 @@
       return false;
     }
     if (msg.cmd === 'status_hud') {
-      if (msg.payload?.text) showStatus(msg.payload.text);
-      else clearStatus();
+      showStatus(msg.payload);
       sendResponse({ ok: true });
       return false;
     }

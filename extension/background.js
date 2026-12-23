@@ -53,6 +53,19 @@ function sleepAbortable(ms, signal) {
   });
 }
 
+function formatOpsBrief(ops) {
+  return (ops || [])
+    .map((o) => {
+      if (o.op === 'done') return 'done';
+      if (o.op === 'press_key') return `key:${o.key}`;
+      if (o.op === 'scroll') return `scroll(${o.dy ?? 0})`;
+      if (o.op === 'wait') return `wait(${o.ms}ms)`;
+      return `${o.op} #${o.index ?? o.selector ?? '?'}`;
+    })
+    .join(' -> ')
+    .slice(0, 96);
+}
+
 async function planStepWithLlm(prompt, domDump, history, step, maxSteps, signal) {
   await loadConfig();
   const sys = [
@@ -96,6 +109,7 @@ async function planStepWithLlm(prompt, domDump, history, step, maxSteps, signal)
     body: JSON.stringify({
       model: cfg.ollamaModel,
       temperature: 0,
+      max_tokens: 512,
       messages: [
         { role: 'system', content: sys },
         { role: 'user', content: userContent },
@@ -123,9 +137,9 @@ async function sendToTab(tabId, message) {
   }
 }
 
-async function setHud(tabId, text) {
+async function setHud(tabId, payload) {
   try {
-    await sendToTab(tabId, { source: '4ndr0hands', cmd: 'status_hud', payload: { text } });
+    await sendToTab(tabId, { source: '4ndr0hands', cmd: 'status_hud', payload });
   } catch {}
 }
 
@@ -157,9 +171,11 @@ async function runAskLoop(initialTab, payload) {
   const signal = activeTaskAbort.signal;
 
   const history = [];
+  const hudLog = [];
   let taskApproved = false;
   let lastOrigin = new URL(initialTab.url).origin;
   let tabId = initialTab.id;
+  let finalHudSent = false;
 
   try {
     for (let step = 1; step <= maxSteps; step++) {
@@ -178,25 +194,53 @@ async function runAskLoop(initialTab, payload) {
         lastOrigin = curOrigin;
       }
 
-      await setHud(tabId, `STEP ${step}/${maxSteps} // OBSERVING`);
+      await setHud(tabId, {
+        state: 'running',
+        phase: 'OBSERVING',
+        step,
+        maxSteps,
+        detail: `Scanning DOM (${new URL(tab.url).pathname})`,
+        log: hudLog,
+      });
       const domDump = await dumpWithRetry(tabId, signal);
 
-      await setHud(tabId, `STEP ${step}/${maxSteps} // THINKING`);
+      await setHud(tabId, {
+        state: 'running',
+        phase: 'THINKING',
+        step,
+        maxSteps,
+        detail: `${cfg.ollamaModel} (${domDump.count} nodes)`,
+        log: hudLog,
+      });
       const plan = await planStepWithLlm(prompt, domDump, history, step, maxSteps, signal);
       const ops = Array.isArray(plan) ? plan : plan?.ops;
       const thought = typeof plan?.thought === 'string' ? plan.thought.slice(0, 160) : '';
 
       if (!Array.isArray(ops) || ops.length === 0) {
+        await setHud(tabId, { state: 'error', phase: 'ERROR', step, maxSteps, detail: 'LLM returned empty ops', log: hudLog });
+        finalHudSent = true;
         return { ok: false, error: 'llm_returned_empty_ops', steps: history };
       }
 
       if (ops[0]?.op === 'done') {
         const summary = ops[0].summary || thought || 'Task completed.';
         history.push({ step, thought, ops, ok: true });
+        hudLog.push(`\u2713 ${step}: done`);
+        await setHud(tabId, { state: 'done', phase: 'DONE', step, maxSteps, detail: summary, log: hudLog });
+        finalHudSent = true;
         return { ok: true, done: true, summary, steps: history, url: domDump.url };
       }
 
-      await setHud(tabId, `STEP ${step}/${maxSteps} // EXECUTING`);
+      const opsBrief = formatOpsBrief(ops);
+      await setHud(tabId, {
+        state: 'running',
+        phase: 'EXECUTING',
+        step,
+        maxSteps,
+        detail: opsBrief,
+        log: hudLog,
+      });
+
       const packet = {
         ops,
         expected_dom_hash: domDump.dom_hash,
@@ -205,25 +249,40 @@ async function runAskLoop(initialTab, payload) {
       };
       const execRes = await sendToTab(tabId, { source: '4ndr0hands', cmd: 'run', payload: packet });
       if (!execRes?.ok) {
-        history.push({ step, thought, ops, ok: false, error: execRes?.error || 'exec_failed' });
-        return { ok: false, error: execRes?.error || 'exec_failed', steps: history, url: domDump.url };
+        const errCode = execRes?.error || 'exec_failed';
+        history.push({ step, thought, ops, ok: false, error: errCode });
+        hudLog.push(`\u2717 ${step}: ${errCode}`);
+        await setHud(tabId, { state: 'error', phase: 'HALTED', step, maxSteps, detail: errCode, log: hudLog });
+        finalHudSent = true;
+        return { ok: false, error: errCode, steps: history, url: domDump.url };
       }
 
       if (execRes.task_approved === true) taskApproved = true;
       history.push({ step, thought, ops, ok: true });
+      hudLog.push(`\u2713 ${step}: ${opsBrief}`);
 
       if (execRes.done) {
-        return { ok: true, done: true, summary: execRes.summary || thought || 'Task completed.', steps: history, url: execRes.url };
+        const summary = execRes.summary || thought || 'Task completed.';
+        await setHud(tabId, { state: 'done', phase: 'DONE', step, maxSteps, detail: summary, log: hudLog });
+        finalHudSent = true;
+        return { ok: true, done: true, summary, steps: history, url: execRes.url };
       }
 
       await sleepAbortable(450, signal);
     }
 
+    await setHud(tabId, { state: 'done', phase: 'MAX STEPS', step: maxSteps, maxSteps, detail: `Reached maxSteps (${maxSteps})`, log: hudLog });
+    finalHudSent = true;
     return { ok: true, done: false, summary: `Reached maxSteps (${maxSteps}).`, steps: history };
   } catch (err) {
-    return { ok: false, error: String(err?.message || err), steps: history };
+    const errMsg = String(err?.message || err);
+    if (errMsg !== 'aborted') {
+      await setHud(tabId, { state: 'error', phase: 'ERROR', detail: errMsg, log: hudLog });
+      finalHudSent = true;
+    }
+    return { ok: false, error: errMsg, steps: history };
   } finally {
-    await setHud(tabId, '');
+    if (!finalHudSent) await setHud(tabId, null);
     if (activeTaskAbort?.signal === signal) activeTaskAbort = null;
   }
 }
