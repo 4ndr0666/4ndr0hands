@@ -30,7 +30,7 @@ if (!cmd) {
 }
 
 if (timeoutMs === null) {
-  timeoutMs = cmd === 'ask' ? 95000 : 15000;
+  timeoutMs = cmd === 'ask' ? 185000 : 15000;
 }
 
 let payload = null;

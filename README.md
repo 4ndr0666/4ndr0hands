@@ -1,18 +1,22 @@
 # 4ndr0hands
 
+**House:** [4NDR0MEDA Research](https://github.com/4ndr0666) · **Doctrine:** `4ndr0neering` · **UI Spec:** `3lectric6lass`
+
+> **4NDR0MEDA Research** builds minimal, zero-bloat systems and AI tooling grounded in the **4ndr0neering** doctrine: smallest possible dependency surface, fail-closed security boundaries, and air-gapped, receipt-backed verification out of the box. Interactive surfaces conform to the **3lectric6lass** specification.
+
 Zero-dependency **Arch Linux + Thorium + Hyprland** browser-hands bridge with a **3lectric6lass v1.1** extension HUD.
 
 - **Zero `node_modules`, zero bundler, zero build step.**
 - **Mode 1 — Direct Gemini Relay:** `4ndr0hands dump | wl-copy` → paste dehydrated DOM to Gemini → pipe deterministic JSON action packet into `4ndr0hands run -` (zero local LLM tokens).
 - **Mode 2A — Local Ollama Qwen:** `4ndr0hands ask "fill the form"` routes through Thorium's MV3 background service worker to `http://127.0.0.1:11434/v1/chat/completions` (zero CORS/CSP/PNA issues).
 - **Mode 2B — Serverless Modal vLLM Qwen (Zero Local GPU):** Deploy `modal/serve_qwen.py` on Modal (`L4` GPU, `scaledown_window=180`, Bearer-key gated) and paste the `*.modal.run/v1/chat/completions` endpoint + API key into the popup.
-- **Fail-closed security:** `0600` Unix socket + `0600` 256-bit session token, `Origin: chrome-extension://<ID>` pinning (blocks CSWSH), pre-dehydration password/CC/token redaction, `dom_hash` drift check, and a 3lectric6lass recessed `ALLOW [ENTER] / CANCEL [ESC]` approval gate.
+- **Fail-closed security:** `0600` Unix socket + `0600` 256-bit session token, `Origin: chrome-extension://<ID>` pinning (blocks CSWSH), pre-dehydration password/CC/token redaction, deterministic `dom_hash` drift check, and a 3lectric6lass recessed `ALLOW [ENTER] / CANCEL [ESC]` approval gate.
 
 ## Quick Start (Arch / Thorium / Hyprland)
 
 1. **Verify locally (bridge E2E + DOM controller + 3lectric6lass Gates 1–4):**
    ```bash
-   npm test
+   npm run verify:all
    ```
 2. **Load unpacked extension in Thorium:**
    - Open `thorium://extensions`, enable **Developer mode**, click **Load unpacked**, and select `./extension`.
@@ -26,10 +30,11 @@ Zero-dependency **Arch Linux + Thorium + Hyprland** browser-hands bridge with a 
    wl-copy < "$XDG_RUNTIME_DIR/4ndr0hands.token"
    ```
    Open the `4NDR0HANDS` popup in Thorium, paste the token, and click **CONNECT BRIDGE**.
-5. **Symlink the CLI for Zsh:**
+5. **Symlink the CLI & Hyprland launcher:**
    ```bash
-   chmod +x "$PWD/bin/4ndr0hands.mjs" "$PWD/bin/4ndr0hands-bridge.mjs"
-   ln -sfn "$PWD/bin/4ndr0hands.mjs" "$HOME/.local/bin/4ndr0hands"
+   \chmod +x "$PWD/bin/4ndr0hands.mjs" "$PWD/bin/4ndr0hands-bridge.mjs" "$PWD/bin/4ndr0hands-launcher"
+   \ln -sfn "$PWD/bin/4ndr0hands.mjs" "$HOME/.local/bin/4ndr0hands"
+   \ln -sfn "$PWD/bin/4ndr0hands-launcher" "$HOME/.local/bin/4ndr0hands-launcher"
    ```
 
 ## Serverless Qwen on Modal (No Local Ollama)
@@ -46,14 +51,13 @@ Zero-dependency **Arch Linux + Thorium + Hyprland** browser-hands bridge with a 
    ```
 3. **Pre-warm once** so `Qwen/Qwen2.5-Coder-7B-Instruct` caches into the persistent `4ndr0hands-hf-cache` volume:
    ```bash
-   curl -sS -H "Authorization: Bearer $KEY" \
-     "https://<your-modal-user>--4ndr0hands-qwen-serve.modal.run/v1/models"
+   curl -sS -H "Authorization: Bearer $KEY" "https://<your-modal-user>--4ndr0hands-qwen-serve.modal.run/v1/models"
    ```
 4. **Configure the `4NDR0HANDS` popup in Thorium:**
    - **LLM ENDPOINT:** `https://<your-modal-user>--4ndr0hands-qwen-serve.modal.run/v1/chat/completions`
    - **MODEL ID:** `Qwen/Qwen2.5-Coder-7B-Instruct`
    - **API KEY:** paste `$KEY`
-   - Click **CONNECT BRIDGE** (reload the unpacked extension first if upgrading).
+   - Click **CONNECT BRIDGE**.
 
 ## CLI Usage
 

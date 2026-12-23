@@ -49,7 +49,7 @@ async function planWithLlm(prompt, domDump) {
   const res = await fetch(cfg.ollamaUrl, {
     method: 'POST',
     headers,
-    signal: AbortSignal.timeout(90000),
+    signal: AbortSignal.timeout(180000),
     body: JSON.stringify({
       model: cfg.ollamaModel,
       temperature: 0,

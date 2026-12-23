@@ -1,0 +1,56 @@
+#!/usr/bin/env sh
+# bin/4ndr0hands-launcher — Single-line rofi/fuzzel/wofi HUD prompt for 4ndr0hands
+set -u
+
+BIN="$HOME/.local/bin/4ndr0hands"
+
+if command -v rofi >/dev/null 2>&1; then
+  input=$(rofi -dmenu -l 0 -p "4ndr0hands")
+elif command -v fuzzel >/dev/null 2>&1; then
+  input=$(fuzzel --dmenu -l 0 -p "4ndr0hands > ")
+elif command -v wofi >/dev/null 2>&1; then
+  input=$(wofi --dmenu -p "4ndr0hands")
+else
+  notify-send -u critical "4NDR0HANDS" "No launcher found (rofi/fuzzel/wofi)"
+  exit 1
+fi
+
+[ -n "$input" ] || exit 0
+
+# Strip optional leading "4ndr0hands " or "ask " if typed out of habit
+case "$input" in
+  "4ndr0hands "*) input="${input#4ndr0hands }" ;;
+esac
+
+case "$input" in
+  status|ping|stop)
+    out=$("$BIN" "$input" 2>&1)
+    rc=$?
+    ;;
+  dump)
+    out=$("$BIN" dump 2>&1)
+    rc=$?
+    if [ "$rc" -eq 0 ] && command -v wl-copy >/dev/null 2>&1; then
+      printf '%s\n' "$out" | wl-copy
+      notify-send -t 4000 "4NDR0HANDS [DUMP]" "Redacted DOM copied to clipboard"
+      exit 0
+    fi
+    ;;
+  "ask "*)
+    prompt="${input#ask }"
+    notify-send -t 4000 "4NDR0HANDS" "Planning: $prompt"
+    out=$("$BIN" ask "$prompt" 2>&1)
+    rc=$?
+    ;;
+  *)
+    notify-send -t 4000 "4NDR0HANDS" "Planning: $input"
+    out=$("$BIN" ask "$input" 2>&1)
+    rc=$?
+    ;;
+esac
+
+if [ "$rc" -eq 0 ]; then
+  notify-send -t 5000 "4NDR0HANDS [OK]" "$out"
+else
+  notify-send -u critical -t 6000 "4NDR0HANDS [ERR]" "$out"
+fi
