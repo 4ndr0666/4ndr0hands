@@ -47,13 +47,20 @@ assert.match(compact, /^SCROLL: y=0\/1000 \(0%\)/m);
 assert.match(compact, /^\[5\]<button aria="Pin repo">Pin<\/button>$/m);
 assert.match(compact, /^\[6\]<input type="search" value="hyprland" \/>$/m);
 
-// 4. Packet validation (fail-closed, including press_key and done)
+// 4. Packet validation (fail-closed, including press_key, open_tab, switch_tab, and done)
 assert.equal(Core.validatePacket({}).ok, false);
 assert.equal(Core.validatePacket([{ op: 'eval', code: 'alert(1)' }]).ok, false);
 assert.equal(Core.validatePacket([{ op: 'click' }]).ok, false);
 assert.equal(Core.validatePacket([{ op: 'wait', ms: 99999 }]).ok, false);
 assert.equal(Core.validatePacket([{ op: 'press_key', key: 'F12' }]).ok, false);
+assert.equal(Core.validatePacket([{ op: 'open_tab', url: 'javascript:alert(1)' }]).ok, false);
+assert.equal(Core.validatePacket([{ op: 'open_tab', url: 'chrome://settings' }]).ok, false);
+assert.equal(Core.validatePacket([{ op: 'switch_tab', tabId: -1 }]).ok, false);
 assert.equal(Core.validatePacket([{ op: 'done', summary: 42 }]).ok, false);
+
+const validTab = Core.validatePacket([{ op: 'open_tab', url: 'https://zenodo.org/uploads/new' }]);
+assert.equal(validTab.ok, true);
+assert.equal(Core.validatePacket([{ op: 'switch_tab', tabId: 42 }]).ok, true);
 
 const valid = Core.validatePacket({
   expected_dom_hash: h1,
@@ -70,4 +77,4 @@ assert.equal(valid.require_approval, true);
 assert.equal(valid.allow_task_option, true);
 assert.equal(valid.expected_dom_hash, h1);
 
-console.log('CONTROLLER_TESTS_PASSED: redaction=ok, compact_dom=ok, dom_hash=ok, packet_validation=ok');
+console.log('CONTROLLER_TESTS_PASSED: redaction=ok, compact_dom=ok, dom_hash=ok, tab_ops=ok, packet_validation=ok');

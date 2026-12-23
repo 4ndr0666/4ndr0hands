@@ -53,8 +53,14 @@
       <span class="chamfer-box input-recess"><input id="token" type="password" placeholder="paste 64-char hex token" aria-label="Session token"></span>
     </div>
 
+    <div class="preset-row" role="group" aria-label="LLM backend presets">
+      <button type="button" class="chamfer-box btn-preset" data-preset="gemini" aria-label="Use Gemini Flash preset">GEMINI FLASH</button>
+      <button type="button" class="chamfer-box btn-preset" data-preset="modal" aria-label="Use Modal Qwen preset">MODAL QWEN</button>
+      <button type="button" class="chamfer-box btn-preset" data-preset="ollama" aria-label="Use local Ollama preset">OLLAMA</button>
+    </div>
+
     <div class="field-group">
-      <label class="field-label" for="ollamaUrl">LLM ENDPOINT (OLLAMA / MODAL)</label>
+      <label class="field-label" for="ollamaUrl">LLM ENDPOINT (GEMINI / MODAL / OLLAMA)</label>
       <span class="chamfer-box input-recess"><input id="ollamaUrl" type="text" value="http://127.0.0.1:11434/v1/chat/completions" aria-label="LLM endpoint URL"></span>
     </div>
 
@@ -64,8 +70,8 @@
     </div>
 
     <div class="field-group">
-      <label class="field-label" for="llmApiKey">API KEY (BLANK = LOCAL OLLAMA)</label>
-      <span class="chamfer-box input-recess"><input id="llmApiKey" type="password" placeholder="optional Bearer key for Modal vLLM" aria-label="LLM API key"></span>
+      <label class="field-label" for="llmApiKey">API KEY (SAVED PER PRESET)</label>
+      <span class="chamfer-box input-recess"><input id="llmApiKey" type="password" placeholder="Bearer key for Gemini or Modal" aria-label="LLM API key"></span>
     </div>
 
     <div class="field-group">

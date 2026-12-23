@@ -1,4 +1,4 @@
-// extension/background.js — 4NDR0HANDS MV3 service worker: authenticated WS bridge + multi-step ReAct loop
+// extension/background.js — 4NDR0HANDS MV3 service worker: authenticated WS bridge + multi-tab ReAct loop
 import './dom-core.js';
 
 const Core = globalThis.SukDomCore;
@@ -53,11 +53,63 @@ function sleepAbortable(ms, signal) {
   });
 }
 
+async function waitForTabComplete(tabId, signal, timeoutMs = 12000) {
+  if (signal?.aborted) throw new Error('aborted');
+  const current = await chrome.tabs.get(tabId);
+  if (current?.status === 'complete') {
+    await sleepAbortable(120, signal);
+    return current;
+  }
+  await new Promise((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const onUpdated = (updatedId, info) => {
+      if (updatedId === tabId && info.status === 'complete') {
+        cleanup();
+        resolve();
+      }
+    };
+    const onAbort = () => {
+      cleanup();
+      reject(new Error('aborted'));
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, timeoutMs);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+  await sleepAbortable(150, signal);
+  return await chrome.tabs.get(tabId);
+}
+
+async function listWindowTabs(windowId, activeTabId) {
+  const tabs = await chrome.tabs.query({ windowId });
+  return tabs
+    .filter((t) => t.id && t.url && /^https?:\/\//i.test(t.url))
+    .slice(0, 15)
+    .map((t) => {
+      const mark = t.id === activeTabId ? '*' : ' ';
+      const title = String(t.title || '').replace(/\s+/g, ' ').trim().slice(0, 50);
+      return `${mark}[tab:${t.id}] ${title} (${t.url.slice(0, 80)})`;
+    })
+    .join('\n');
+}
+
 function formatOpsBrief(ops) {
   return (ops || [])
     .map((o) => {
       if (o.op === 'done') return 'done';
       if (o.op === 'press_key') return `key:${o.key}`;
+      if (o.op === 'open_tab') return `open_tab(${String(o.url || '').slice(0, 32)})`;
+      if (o.op === 'switch_tab') return `switch_tab(${o.tabId})`;
       if (o.op === 'scroll') return `scroll(${o.dy ?? 0})`;
       if (o.op === 'wait') return `wait(${o.ms}ms)`;
       return `${o.op} #${o.index ?? o.selector ?? '?'}`;
@@ -66,10 +118,10 @@ function formatOpsBrief(ops) {
     .slice(0, 96);
 }
 
-async function planStepWithLlm(prompt, domDump, history, step, maxSteps, signal) {
+async function planStepWithLlm(prompt, domDump, tabsSummary, history, step, maxSteps, signal) {
   await loadConfig();
   const sys = [
-    'You are a strict multi-step browser action planner.',
+    'You are a strict multi-step, multi-tab browser action planner.',
     'Return ONLY a raw JSON object (no markdown fences, no prose):',
     '{"thought":"brief reason","ops":[...]}',
     'Allowed ops:',
@@ -79,8 +131,10 @@ async function planStepWithLlm(prompt, domDump, history, step, maxSteps, signal)
     '{"op":"press_key","index":N,"key":"Enter|Tab|Space|Escape|ArrowDown|ArrowUp|Backspace"}',
     '{"op":"scroll","dy":500}',
     '{"op":"wait","ms":500}',
+    '{"op":"open_tab","url":"https://..."}',
+    '{"op":"switch_tab","tabId":123}',
     '{"op":"done","summary":"concise completion result"}',
-    'Rules: Use ONLY element indexes present in the current DOM. Emit 1-4 deterministic ops that apply to the CURRENT DOM; after a modal opens or navigation occurs, stop the batch so the next step observes the fresh DOM. When the user goal is complete, emit {"op":"done","summary":"..."}.',
+    'Rules: Use ONLY element indexes present in the current DOM (or tabId from OPEN TABS). Emit 1-4 deterministic ops for the CURRENT DOM; after clicking a navigation/modal trigger, stop the batch so the next step observes the fresh DOM. Emit open_tab or switch_tab as a single-op batch. When the user goal is complete, emit {"op":"done","summary":"..."}.',
   ].join('\n');
 
   const compactDom = Core.serializeCompactDom(domDump);
@@ -91,6 +145,7 @@ async function planStepWithLlm(prompt, domDump, history, step, maxSteps, signal)
   const userContent = [
     `GOAL: ${prompt}`,
     `STEP: ${step}/${maxSteps}`,
+    `OPEN TABS:\n${tabsSummary || 'None'}`,
     `PREVIOUS STEPS:\n${historyBlock}`,
     `CURRENT PAGE DOM:\n${compactDom}`,
   ].join('\n\n');
@@ -145,7 +200,7 @@ async function setHud(tabId, payload) {
 
 async function dumpWithRetry(tabId, signal) {
   let lastErr = null;
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 5; attempt++) {
     if (signal?.aborted) throw new Error('aborted');
     try {
       const res = await sendToTab(tabId, { source: '4ndr0hands', cmd: 'dump' });
@@ -154,7 +209,7 @@ async function dumpWithRetry(tabId, signal) {
     } catch (err) {
       lastErr = String(err?.message || err);
     }
-    await sleepAbortable(400, signal);
+    await sleepAbortable(350, signal);
   }
   throw new Error(String(lastErr || 'dump_failed'));
 }
@@ -175,13 +230,14 @@ async function runAskLoop(initialTab, payload) {
   let taskApproved = false;
   let lastOrigin = new URL(initialTab.url).origin;
   let tabId = initialTab.id;
+  const windowId = initialTab.windowId;
   let finalHudSent = false;
 
   try {
     for (let step = 1; step <= maxSteps; step++) {
       if (signal.aborted) return { ok: false, error: 'aborted', steps: history };
 
-      const tab = await chrome.tabs.get(tabId);
+      const tab = await waitForTabComplete(tabId, signal);
       if (!tab?.url || !/^https?:\/\//i.test(tab.url)) {
         return { ok: false, error: 'tab_not_scriptable', url: tab?.url, steps: history };
       }
@@ -203,6 +259,7 @@ async function runAskLoop(initialTab, payload) {
         log: hudLog,
       });
       const domDump = await dumpWithRetry(tabId, signal);
+      const tabsSummary = await listWindowTabs(windowId, tabId);
 
       await setHud(tabId, {
         state: 'running',
@@ -212,14 +269,15 @@ async function runAskLoop(initialTab, payload) {
         detail: `${cfg.ollamaModel} (${domDump.count} nodes)`,
         log: hudLog,
       });
-      const plan = await planStepWithLlm(prompt, domDump, history, step, maxSteps, signal);
+      const plan = await planStepWithLlm(prompt, domDump, tabsSummary, history, step, maxSteps, signal);
       const ops = Array.isArray(plan) ? plan : plan?.ops;
       const thought = typeof plan?.thought === 'string' ? plan.thought.slice(0, 160) : '';
 
-      if (!Array.isArray(ops) || ops.length === 0) {
-        await setHud(tabId, { state: 'error', phase: 'ERROR', step, maxSteps, detail: 'LLM returned empty ops', log: hudLog });
+      const validated = Core.validatePacket({ ops });
+      if (!validated.ok) {
+        await setHud(tabId, { state: 'error', phase: 'ERROR', step, maxSteps, detail: validated.error, log: hudLog });
         finalHudSent = true;
-        return { ok: false, error: 'llm_returned_empty_ops', steps: history };
+        return { ok: false, error: validated.error, steps: history };
       }
 
       if (ops[0]?.op === 'done') {
@@ -229,6 +287,40 @@ async function runAskLoop(initialTab, payload) {
         await setHud(tabId, { state: 'done', phase: 'DONE', step, maxSteps, detail: summary, log: hudLog });
         finalHudSent = true;
         return { ok: true, done: true, summary, steps: history, url: domDump.url };
+      }
+
+      // Handle browser-level tab ops directly in service worker
+      if (ops[0]?.op === 'open_tab') {
+        const targetUrl = ops[0].url;
+        if (!isOriginAllowed(targetUrl)) {
+          await setHud(tabId, { state: 'error', phase: 'HALTED', step, maxSteps, detail: 'origin_not_allowlisted', log: hudLog });
+          finalHudSent = true;
+          return { ok: false, error: 'origin_not_allowlisted', url: targetUrl, steps: history };
+        }
+        await setHud(tabId, null);
+        const created = await chrome.tabs.create({ url: targetUrl, windowId, active: true });
+        tabId = created.id;
+        history.push({ step, thought, ops: [ops[0]], ok: true });
+        hudLog.push(`\u2713 ${step}: open_tab`);
+        await waitForTabComplete(tabId, signal);
+        continue;
+      }
+
+      if (ops[0]?.op === 'switch_tab') {
+        const targetTabId = ops[0].tabId;
+        const targetTab = await chrome.tabs.get(targetTabId);
+        if (!targetTab?.url || !/^https?:\/\//i.test(targetTab.url) || !isOriginAllowed(targetTab.url)) {
+          await setHud(tabId, { state: 'error', phase: 'HALTED', step, maxSteps, detail: 'target_tab_not_allowed', log: hudLog });
+          finalHudSent = true;
+          return { ok: false, error: 'target_tab_not_allowed', steps: history };
+        }
+        await setHud(tabId, null);
+        await chrome.tabs.update(targetTabId, { active: true });
+        tabId = targetTabId;
+        history.push({ step, thought, ops: [ops[0]], ok: true });
+        hudLog.push(`\u2713 ${step}: switch_tab(${targetTabId})`);
+        await waitForTabComplete(tabId, signal);
+        continue;
       }
 
       const opsBrief = formatOpsBrief(ops);
@@ -241,13 +333,28 @@ async function runAskLoop(initialTab, payload) {
         log: hudLog,
       });
 
-      const packet = {
-        ops,
-        expected_dom_hash: domDump.dom_hash,
-        require_approval: !taskApproved,
-        allow_task_option: !taskApproved,
+      // Track target="_blank" child tab opened by this step
+      let spawnedTabId = null;
+      const onTabCreated = (newTab) => {
+        if (newTab?.id && newTab.openerTabId === tabId) {
+          spawnedTabId = newTab.id;
+        }
       };
-      const execRes = await sendToTab(tabId, { source: '4ndr0hands', cmd: 'run', payload: packet });
+      chrome.tabs.onCreated.addListener(onTabCreated);
+
+      let execRes;
+      try {
+        const packet = {
+          ops,
+          expected_dom_hash: domDump.dom_hash,
+          require_approval: !taskApproved,
+          allow_task_option: !taskApproved,
+        };
+        execRes = await sendToTab(tabId, { source: '4ndr0hands', cmd: 'run', payload: packet });
+      } finally {
+        chrome.tabs.onCreated.removeListener(onTabCreated);
+      }
+
       if (!execRes?.ok) {
         const errCode = execRes?.error || 'exec_failed';
         history.push({ step, thought, ops, ok: false, error: errCode });
@@ -268,7 +375,14 @@ async function runAskLoop(initialTab, payload) {
         return { ok: true, done: true, summary, steps: history, url: execRes.url };
       }
 
-      await sleepAbortable(450, signal);
+      if (spawnedTabId && spawnedTabId !== tabId) {
+        await setHud(tabId, null);
+        tabId = spawnedTabId;
+        await chrome.tabs.update(tabId, { active: true }).catch(() => {});
+        hudLog.push(`\u21b3 switched to new tab:${tabId}`);
+      }
+
+      await sleepAbortable(350, signal);
     }
 
     await setHud(tabId, { state: 'done', phase: 'MAX STEPS', step: maxSteps, maxSteps, detail: `Reached maxSteps (${maxSteps})`, log: hudLog });

@@ -7,7 +7,9 @@
   const SENSITIVE_AC_RE = /cc-|credit|card|cvc|cvv|current-password|new-password|one-time-code/i;
   const SENSITIVE_ATTR_RE = /passw|secret|token|api[_-]?key|cvv|cvc|ssn|\bpin\b/i;
   const INPUT_TAGS = new Set(['input', 'textarea']);
-  const ALLOWED_OPS = new Set(['click', 'input', 'select', 'press_key', 'scroll', 'wait', 'done']);
+  const ALLOWED_OPS = new Set([
+    'click', 'input', 'select', 'press_key', 'scroll', 'wait', 'open_tab', 'switch_tab', 'done',
+  ]);
   const ALLOWED_KEYS = new Set([
     'Enter', 'Tab', 'Escape', 'Space', ' ',
     'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Backspace',
@@ -117,6 +119,12 @@
       }
       if (step.op === 'wait' && (typeof step.ms !== 'number' || step.ms < 0 || step.ms > 10000)) {
         return { ok: false, error: `invalid_wait_ms_at_${i}` };
+      }
+      if (step.op === 'open_tab' && (typeof step.url !== 'string' || !/^https?:\/\//i.test(step.url))) {
+        return { ok: false, error: `invalid_open_tab_url_at_${i}` };
+      }
+      if (step.op === 'switch_tab' && (!Number.isInteger(step.tabId) || step.tabId <= 0)) {
+        return { ok: false, error: `invalid_switch_tab_id_at_${i}` };
       }
       if (step.op === 'done' && step.summary !== undefined && typeof step.summary !== 'string') {
         return { ok: false, error: `invalid_done_summary_at_${i}` };
