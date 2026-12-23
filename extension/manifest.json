@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "4NDR0HANDS",
-  "version": "1.3.0",
-  "description": "Suckless multi-tab DOM-dehydrating browser hands for Arch/Thorium/Hyprland (3lectric6lass v1.1).",
+  "version": "1.4.0",
+  "description": "Suckless multi-tab DOM-dehydrating browser hands + MCP bridge for Arch/Thorium/Hyprland (3lectric6lass v1.1).",
   "permissions": [
     "activeTab",
     "tabs",
     "storage",
     "alarms",
-    "scripting"
+    "scripting",
+    "sidePanel"
   ],
   "host_permissions": [
     "http://127.0.0.1/*",
@@ -19,6 +20,9 @@
   "background": {
     "service_worker": "background.js",
     "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
   },
   "action": {
     "default_popup": "popup.html",

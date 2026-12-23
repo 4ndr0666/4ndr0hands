@@ -1,4 +1,4 @@
-// extension/background.js — 4NDR0HANDS MV3 service worker: authenticated WS bridge + multi-tab ReAct loop
+// extension/background.js — 4NDR0HANDS MV3 service worker: authenticated WS bridge + multi-tab ReAct loop + Side Panel sync
 import './dom-core.js';
 
 const Core = globalThis.SukDomCore;
@@ -10,6 +10,7 @@ const DEFAULTS = {
   ollamaModel: 'qwen2.5-coder:7b',
   llmApiKey: '',
   allowlist: '',
+  gatePolicy: 'tiered',
 };
 
 let ws = null;
@@ -22,6 +23,10 @@ async function loadConfig() {
   const stored = await chrome.storage.local.get(Object.keys(DEFAULTS));
   cfg = { ...DEFAULTS, ...stored };
   return cfg;
+}
+
+function broadcastPanel(payload) {
+  chrome.runtime.sendMessage({ type: '4ndr0hands_sidepanel_event', payload }).catch(() => {});
 }
 
 function isOriginAllowed(urlStr) {
@@ -193,6 +198,7 @@ async function sendToTab(tabId, message) {
 }
 
 async function setHud(tabId, payload) {
+  broadcastPanel(payload);
   try {
     await sendToTab(tabId, { source: '4ndr0hands', cmd: 'status_hud', payload });
   } catch {}
@@ -217,7 +223,9 @@ async function dumpWithRetry(tabId, signal) {
 async function runAskLoop(initialTab, payload) {
   const prompt = String(payload?.prompt || '').trim();
   if (!prompt) return { ok: false, error: 'missing_prompt' };
+  await loadConfig();
   const maxSteps = Math.min(Math.max(Number(payload?.maxSteps) || 8, 1), 16);
+  const gatePolicy = cfg.gatePolicy === 'strict' ? 'strict' : 'tiered';
 
   if (activeTaskAbort) {
     try { activeTaskAbort.abort(); } catch {}
@@ -246,7 +254,7 @@ async function runAskLoop(initialTab, payload) {
       }
       const curOrigin = new URL(tab.url).origin;
       if (curOrigin !== lastOrigin) {
-        taskApproved = false; // Fail-closed: re-gate on cross-origin navigation
+        taskApproved = false;
         lastOrigin = curOrigin;
       }
 
@@ -289,7 +297,6 @@ async function runAskLoop(initialTab, payload) {
         return { ok: true, done: true, summary, steps: history, url: domDump.url };
       }
 
-      // Handle browser-level tab ops directly in service worker
       if (ops[0]?.op === 'open_tab') {
         const targetUrl = ops[0].url;
         if (!isOriginAllowed(targetUrl)) {
@@ -333,7 +340,6 @@ async function runAskLoop(initialTab, payload) {
         log: hudLog,
       });
 
-      // Track target="_blank" child tab opened by this step
       let spawnedTabId = null;
       const onTabCreated = (newTab) => {
         if (newTab?.id && newTab.openerTabId === tabId) {
@@ -349,6 +355,7 @@ async function runAskLoop(initialTab, payload) {
           expected_dom_hash: domDump.dom_hash,
           require_approval: !taskApproved,
           allow_task_option: !taskApproved,
+          gate_policy: gatePolicy,
         };
         execRes = await sendToTab(tabId, { source: '4ndr0hands', cmd: 'run', payload: packet });
       } finally {
@@ -473,13 +480,21 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (msg?.type === '4ndr0hands_abort_task') {
-    if (activeTaskAbort) {
-      try { activeTaskAbort.abort(); } catch {}
-      activeTaskAbort = null;
-    }
-    sendResponse({ ok: true });
-    return false;
+  if (msg?.type === '4ndr0hands_abort_task' || msg?.type === '4ndr0hands_sidepanel_stop') {
+    handleRpc({ cmd: 'stop' }).then(sendResponse).catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+    return true;
+  }
+  if (msg?.type === '4ndr0hands_sidepanel_ask') {
+    handleRpc({ cmd: 'ask', payload: msg.payload }).then(sendResponse).catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+    return true;
+  }
+  if (msg?.type === '4ndr0hands_sidepanel_dump') {
+    handleRpc({ cmd: 'dump' }).then(sendResponse).catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+    return true;
+  }
+  if (msg?.type === '4ndr0hands_sidepanel_run') {
+    handleRpc({ cmd: 'run', payload: msg.payload }).then(sendResponse).catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+    return true;
   }
   if (msg?.type === '4ndr0hands_popup_status') {
     sendResponse({ connected: Boolean(ws && ws.readyState === WebSocket.OPEN && wsAuthed), extId: chrome.runtime.id });

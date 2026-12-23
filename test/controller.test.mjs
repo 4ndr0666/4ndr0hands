@@ -1,4 +1,4 @@
-// test/controller.test.mjs — Unit tests for DOM redaction, compact serialization, hashing, and packet validation
+// test/controller.test.mjs — Unit tests for DOM redaction, compact serialization, gate policy, hashing, and packet validation
 import assert from 'node:assert/strict';
 await import('../extension/dom-core.js');
 
@@ -47,7 +47,17 @@ assert.match(compact, /^SCROLL: y=0\/1000 \(0%\)/m);
 assert.match(compact, /^\[5\]<button aria="Pin repo">Pin<\/button>$/m);
 assert.match(compact, /^\[6\]<input type="search" value="hyprland" \/>$/m);
 
-// 4. Packet validation (fail-closed, including press_key, open_tab, switch_tab, and done)
+// 4. Tiered vs strict approval gate policy
+assert.equal(Core.requiresApproval({ op: 'click', index: 1 }, { tag: 'a', text: 'Security and quality' }, 'tiered'), false);
+assert.equal(Core.requiresApproval({ op: 'click', index: 1 }, { tag: 'button', text: 'Save changes' }, 'tiered'), true);
+assert.equal(Core.requiresApproval({ op: 'click', index: 1 }, { tag: 'button', type: 'submit', text: 'Go' }, 'tiered'), true);
+assert.equal(Core.requiresApproval({ op: 'click', index: 1 }, { tag: 'button', text: 'Delete repo' }, 'tiered'), true);
+assert.equal(Core.requiresApproval({ op: 'input', index: 6, value: 'hi' }, normal, 'tiered'), true);
+assert.equal(Core.requiresApproval({ op: 'click', index: 1 }, { tag: 'a', text: 'Security and quality' }, 'strict'), true);
+assert.equal(Core.requiresApproval({ op: 'click', index: 1 }, { tag: 'input', sensitive: true }, 'tiered'), true);
+assert.equal(Core.requiresApproval({ op: 'scroll', dy: 400 }, null, 'strict'), false);
+
+// 5. Packet validation (fail-closed, including press_key, open_tab, switch_tab, and done)
 assert.equal(Core.validatePacket({}).ok, false);
 assert.equal(Core.validatePacket([{ op: 'eval', code: 'alert(1)' }]).ok, false);
 assert.equal(Core.validatePacket([{ op: 'click' }]).ok, false);
@@ -65,6 +75,7 @@ assert.equal(Core.validatePacket([{ op: 'switch_tab', tabId: 42 }]).ok, true);
 const valid = Core.validatePacket({
   expected_dom_hash: h1,
   allow_task_option: true,
+  gate_policy: 'strict',
   ops: [
     { op: 'click', index: 6 },
     { op: 'press_key', index: 6, key: 'Enter' },
@@ -75,6 +86,7 @@ const valid = Core.validatePacket({
 assert.equal(valid.ok, true);
 assert.equal(valid.require_approval, true);
 assert.equal(valid.allow_task_option, true);
+assert.equal(valid.gate_policy, 'strict');
 assert.equal(valid.expected_dom_hash, h1);
 
-console.log('CONTROLLER_TESTS_PASSED: redaction=ok, compact_dom=ok, dom_hash=ok, tab_ops=ok, packet_validation=ok');
+console.log('CONTROLLER_TESTS_PASSED: redaction=ok, compact_dom=ok, gate_policy=ok, dom_hash=ok, tab_ops=ok, packet_validation=ok');

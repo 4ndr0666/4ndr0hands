@@ -1,4 +1,4 @@
-// extension/dom-core.js — Pure DOM dehydration, secret redaction, compact serialization, and packet validation
+// extension/dom-core.js — Pure DOM dehydration, secret redaction, compact serialization, gate policy, and packet validation
 // Loaded before content.js in Thorium; importable in background.js (ESM) and Node tests.
 (function (root) {
   'use strict';
@@ -6,6 +6,7 @@
   const SENSITIVE_TYPE_RE = /^password$/i;
   const SENSITIVE_AC_RE = /cc-|credit|card|cvc|cvv|current-password|new-password|one-time-code/i;
   const SENSITIVE_ATTR_RE = /passw|secret|token|api[_-]?key|cvv|cvc|ssn|\bpin\b/i;
+  const MUTATING_CLICK_RE = /\b(save|submit|delete|remove|destroy|drop|publish|merge|send|pay|checkout|purchase|confirm|close|create|post|approve|grant|revoke|sign\s*out|log\s*out|disconnect)\b/i;
   const INPUT_TAGS = new Set(['input', 'textarea']);
   const ALLOWED_OPS = new Set([
     'click', 'input', 'select', 'press_key', 'scroll', 'wait', 'open_tab', 'switch_tab', 'done',
@@ -94,6 +95,24 @@
     return lines.join('\n');
   }
 
+  function requiresApproval(step, meta, policy = 'tiered') {
+    if (!step || typeof step !== 'object') return true;
+    const op = step.op;
+    if (op === 'wait' || op === 'scroll' || op === 'done' || op === 'switch_tab') return false;
+    if (meta?.sensitive) return true;
+    if (policy === 'strict') {
+      return op === 'click' || op === 'input' || op === 'select' || op === 'press_key';
+    }
+    // Tiered policy: auto-allow read/navigation clicks; gate writes, key submits, and mutating buttons
+    if (op === 'input' || op === 'select' || op === 'press_key') return true;
+    if (op === 'click') {
+      if (String(meta?.type || '').toLowerCase() === 'submit') return true;
+      const label = `${meta?.text || ''} ${meta?.aria || ''}`;
+      return MUTATING_CLICK_RE.test(label);
+    }
+    return true;
+  }
+
   function validatePacket(packet) {
     const ops = Array.isArray(packet) ? packet : packet?.ops;
     if (!Array.isArray(ops) || ops.length === 0) {
@@ -136,6 +155,7 @@
       expected_dom_hash: typeof packet?.expected_dom_hash === 'string' ? packet.expected_dom_hash : null,
       require_approval: packet?.require_approval !== false,
       allow_task_option: packet?.allow_task_option === true,
+      gate_policy: packet?.gate_policy === 'strict' ? 'strict' : 'tiered',
     };
   }
 
@@ -145,6 +165,7 @@
     sanitizeNodeMeta,
     computeDomHash,
     serializeCompactDom,
+    requiresApproval,
     validatePacket,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

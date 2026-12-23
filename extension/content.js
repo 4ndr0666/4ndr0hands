@@ -155,7 +155,7 @@
     const style = document.createElement('style');
     style.textContent = `
       @keyframes a4-spin-cw { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-      @keyframes a4-spin-ccw { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+      @keyframes a4-spin-ccw { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
       .hud {
         min-width: 280px;
         max-width: 390px;
@@ -470,10 +470,10 @@
 
       const meta = typeof step.index === 'number' ? metaMap.get(step.index) : null;
       const isSensitiveTarget = Boolean(meta?.sensitive);
-      const needsGate = (v.require_approval && !taskApproved) || isSensitiveTarget;
-      const isMutating = step.op === 'click' || step.op === 'input' || step.op === 'select' || step.op === 'press_key';
+      const policyRequires = Core.requiresApproval(step, meta, v.gate_policy);
+      const needsGate = (v.require_approval && !taskApproved && policyRequires) || isSensitiveTarget;
 
-      if (needsGate && isMutating) {
+      if (needsGate) {
         const label = step.op === 'press_key'
           ? `press_key ${step.key}`
           : `${step.op} #${step.index ?? step.selector} (${(el.innerText || el.getAttribute?.('aria-label') || el.tagName).slice(0, 32)})`;
