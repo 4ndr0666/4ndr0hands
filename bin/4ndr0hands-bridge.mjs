@@ -15,6 +15,11 @@ const PORT = Number(process.env.ANDR0HANDS_PORT || 17777);
 const PINNED_EXT_ID = (process.env.ANDR0HANDS_EXT_ID || '').trim();
 const WS_MAGIC = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_FRAME_BYTES = 16 * 1024 * 1024;
+const MAX_UNIX_LINE_BYTES = 4 * 1024 * 1024;
+const MAX_PENDING = 64;
+const MIN_TIMEOUT_MS = 1000;
+const DEFAULT_TIMEOUT_MS = 15000;
+const MAX_TIMEOUT_MS = 360000;
 
 fs.mkdirSync(RUNTIME_DIR, { recursive: true, mode: 0o700 });
 const SESSION_TOKEN = crypto.randomBytes(32).toString('hex');
@@ -201,8 +206,27 @@ if (fs.existsSync(SOCK_PATH)) fs.unlinkSync(SOCK_PATH);
 
 const unixServer = net.createServer((client) => {
   let raw = '';
+  let pendingId = null;
+
+  const releasePending = () => {
+    if (pendingId && pending.has(pendingId)) {
+      const entry = pending.get(pendingId);
+      clearTimeout(entry.timer);
+      pending.delete(pendingId);
+    }
+    pendingId = null;
+  };
+
+  client.on('close', releasePending);
+  client.on('error', releasePending);
+
   client.on('data', (chunk) => {
     raw += chunk.toString('utf8');
+    if (Buffer.byteLength(raw, 'utf8') > MAX_UNIX_LINE_BYTES) {
+      client.end(`${JSON.stringify({ ok: false, error: 'request_too_large' })}\n`);
+      client.destroy();
+      return;
+    }
     const nl = raw.indexOf('\n');
     if (nl === -1) return;
     const line = raw.slice(0, nl);
@@ -226,18 +250,31 @@ const unixServer = net.createServer((client) => {
       return;
     }
 
+    if (pending.size >= MAX_PENDING) {
+      client.end(`${JSON.stringify({ ok: false, error: 'too_many_pending_requests' })}\n`);
+      return;
+    }
+
     const id = crypto.randomUUID();
-    const timeoutMs = Math.min(Math.max(Number(req.timeoutMs) || 15000, 1000), 360000);
+    pendingId = id;
+    const parsedTimeout = Number(req.timeoutMs);
+    const baseTimeout = Number.isFinite(parsedTimeout) && parsedTimeout > 0
+      ? Math.trunc(parsedTimeout)
+      : DEFAULT_TIMEOUT_MS;
+    const clampedMin = baseTimeout < MIN_TIMEOUT_MS ? MIN_TIMEOUT_MS : baseTimeout;
+    const timeoutMs = clampedMin > MAX_TIMEOUT_MS ? MAX_TIMEOUT_MS : clampedMin;
     const timer = setTimeout(() => {
       if (pending.has(id)) {
         pending.delete(id);
-        client.end(`${JSON.stringify({ id, ok: false, error: 'timeout' })}\n`);
+        pendingId = null;
+        if (!client.destroyed) client.end(`${JSON.stringify({ id, ok: false, error: 'timeout' })}\n`);
       }
     }, timeoutMs);
 
     pending.set(id, {
       timer,
       resolve: (resp) => {
+        pendingId = null;
         if (!client.destroyed) client.end(`${JSON.stringify(resp)}\n`);
       },
     });

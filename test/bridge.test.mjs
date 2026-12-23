@@ -139,8 +139,25 @@ try {
   assert.equal(runJson.ok, true);
   assert.deepEqual(runJson.executed, [{ op: 'click', index: 1 }]);
 
+  // 6. Resource exhaustion regression: oversized Unix socket request fails closed
+  const tooLargeResp = await new Promise((resolve, reject) => {
+    const c = net.createConnection(ready.sock, () => {
+      c.write('x'.repeat(4 * 1024 * 1024 + 64));
+    });
+    let out = '';
+    c.on('data', (d) => (out += d.toString('utf8')));
+    c.on('error', () => resolve(out));
+    c.on('close', () => resolve(out));
+  });
+  assert.equal(JSON.parse(tooLargeResp.trim()).error, 'request_too_large');
+
+  // 7. CodeQL js/resource-exhaustion regression guard: conditional upper-bound clamp into setTimeout
+  const bridgeSrc = fs.readFileSync(bridgePath, 'utf8');
+  assert.match(bridgeSrc, /clampedMin > MAX_TIMEOUT_MS \? MAX_TIMEOUT_MS : clampedMin/);
+  assert.doesNotMatch(bridgeSrc, /Math\.min\(Math\.max\(Number\(req\.timeoutMs\)/);
+
   good.sock.destroy();
-  console.log('ALL_TESTS_PASSED: perms=0600, cswsh=403, wrong_ext=403, auth=ok, dump=ok, run=ok');
+  console.log('ALL_TESTS_PASSED: perms=0600, cswsh=403, wrong_ext=403, auth=ok, dump=ok, run=ok, resource_bounds=ok');
 } finally {
   bridge.kill('SIGTERM');
   await new Promise((r) => bridge.once('exit', r));

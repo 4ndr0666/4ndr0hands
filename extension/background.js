@@ -224,7 +224,7 @@ async function runAskLoop(initialTab, payload) {
   const prompt = String(payload?.prompt || '').trim();
   if (!prompt) return { ok: false, error: 'missing_prompt' };
   await loadConfig();
-  const maxSteps = Math.min(Math.max(Number(payload?.maxSteps) || 8, 1), 16);
+  const maxSteps = Math.min(Math.max(Number(payload?.maxSteps) || 12, 1), 24);
   const gatePolicy = cfg.gatePolicy === 'strict' ? 'strict' : 'tiered';
 
   if (activeTaskAbort) {
