@@ -9,7 +9,7 @@ Zero-dependency **Arch Linux + Thorium + Hyprland** browser-hands bridge with a 
 - **Zero `node_modules`, zero bundler, zero build step.**
 - **Mode 1 — Direct Gemini Relay:** `4ndr0hands dump | wl-copy` → paste dehydrated DOM to Gemini → pipe deterministic JSON action packet into `4ndr0hands run -` (zero local LLM tokens).
 - **Mode 2A — Local Ollama Qwen:** `4ndr0hands ask "fill the form"` routes through Thorium's MV3 background service worker to `http://127.0.0.1:11434/v1/chat/completions` (zero CORS/CSP/PNA issues).
-- **Mode 2B — Serverless Modal vLLM Qwen (Zero Local GPU):** Deploy `modal/serve_qwen.py` on Modal (`L4` GPU, `scaledown_window=180`, Bearer-key gated) and paste the `*.modal.run/v1/chat/completions` endpoint + API key into the popup.
+- **Mode 2B — Serverless Modal vLLM Qwen (Zero Local GPU):** Deploy `modal/serve_qwen.py` on Modal (`L4` GPU, `scaledown_window=180`, Bearer-key gated) and paste the `*.modal.run/v1/chat/completions` endpoint + API key into the Side Panel (`05 // BRIDGE & API CONFIG`).
 - **Fail-closed security:** `0600` Unix socket + `0600` 256-bit session token, `Origin: chrome-extension://<ID>` pinning (blocks CSWSH), pre-dehydration password/CC/token redaction, deterministic `dom_hash` drift check, and a 3lectric6lass recessed `ALLOW [ENTER] / CANCEL [ESC]` approval gate.
 
 ## Quick Start (Arch / Thorium / Hyprland)
@@ -20,16 +20,16 @@ Zero-dependency **Arch Linux + Thorium + Hyprland** browser-hands bridge with a 
    ```
 2. **Load unpacked extension in Thorium:**
    - Open `thorium://extensions`, enable **Developer mode**, click **Load unpacked**, and select `./extension`.
-   - Copy the 32-char Extension ID shown in Thorium or the `4NDR0HANDS` popup.
+   - Copy the 32-char Extension ID shown in Thorium or the `4NDR0HANDS` Side Panel.
 3. **Start the bridge (pinned to your Extension ID):**
    ```bash
    ANDR0HANDS_EXT_ID="<your-32-char-ext-id>" node ./bin/4ndr0hands-bridge.mjs
    ```
-4. **Paste the session token into the `4NDR0HANDS` popup:**
+4. **Paste the session token into the `4NDR0HANDS` Side Panel:**
    ```bash
    wl-copy < "$XDG_RUNTIME_DIR/4ndr0hands.token"
    ```
-   Open the `4NDR0HANDS` popup in Thorium, paste the token, and click **CONNECT BRIDGE**.
+   Open the `4NDR0HANDS` Side Panel in Thorium, paste the token, and click **CONNECT BRIDGE**.
 5. **Symlink the CLI & Hyprland launcher:**
    ```bash
    \chmod +x "$PWD/bin/4ndr0hands.mjs" "$PWD/bin/4ndr0hands-bridge.mjs" "$PWD/bin/4ndr0hands-launcher"
@@ -53,7 +53,7 @@ Zero-dependency **Arch Linux + Thorium + Hyprland** browser-hands bridge with a 
    ```bash
    curl -sS -H "Authorization: Bearer $KEY" "https://<your-modal-user>--4ndr0hands-qwen-serve.modal.run/v1/models"
    ```
-4. **Configure the `4NDR0HANDS` popup in Thorium:**
+4. **Configure the `4NDR0HANDS` Side Panel in Thorium:**
    - **LLM ENDPOINT:** `https://<your-modal-user>--4ndr0hands-qwen-serve.modal.run/v1/chat/completions`
    - **MODEL ID:** `Qwen/Qwen2.5-Coder-7B-Instruct`
    - **API KEY:** paste `$KEY`

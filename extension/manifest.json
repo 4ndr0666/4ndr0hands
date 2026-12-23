@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "4NDR0HANDS",
-  "version": "1.4.0",
-  "description": "Suckless multi-tab DOM-dehydrating browser hands + MCP bridge for Arch/Thorium/Hyprland (3lectric6lass v1.1).",
+  "version": "1.5.3",
+  "description": "4ndr0tools by 4NDR0MEDA Research — Suckless multi-tab DOM-dehydrating browser hands + unified brushed-metal Side Panel & MCP bridge (3lectric6lass v1.2).",
   "permissions": [
     "activeTab",
     "tabs",
@@ -25,8 +25,7 @@
     "default_path": "sidepanel.html"
   },
   "action": {
-    "default_popup": "popup.html",
-    "default_title": "4NDR0HANDS",
+    "default_title": "4NDR0HANDS — Open Side Panel",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",

@@ -496,17 +496,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     handleRpc({ cmd: 'run', payload: msg.payload }).then(sendResponse).catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
     return true;
   }
-  if (msg?.type === '4ndr0hands_popup_status') {
+  if (msg?.type === '4ndr0hands_bridge_status') {
     sendResponse({ connected: Boolean(ws && ws.readyState === WebSocket.OPEN && wsAuthed), extId: chrome.runtime.id });
     return false;
   }
-  if (msg?.type === '4ndr0hands_popup_reconnect') {
+  if (msg?.type === '4ndr0hands_bridge_reconnect') {
     manualDrop = false;
     if (ws) { try { ws.close(); } catch {} ws = null; }
     connect().then(() => sendResponse({ ok: true }));
     return true;
   }
-  if (msg?.type === '4ndr0hands_popup_disconnect') {
+  if (msg?.type === '4ndr0hands_bridge_disconnect') {
     manualDrop = true;
     wsAuthed = false;
     if (ws) { try { ws.close(); } catch {} ws = null; }
@@ -515,5 +515,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
   return false;
 });
+
+function enableUnifiedSidePanel() {
+  chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch((err) => console.warn('[4ndr0hands] sidePanel behavior:', err));
+}
+chrome.runtime.onInstalled.addListener(enableUnifiedSidePanel);
+enableUnifiedSidePanel();
 
 connect();

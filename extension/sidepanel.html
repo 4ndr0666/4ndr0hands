@@ -7,20 +7,39 @@
 </head>
 <body>
   <main class="chamfer-box chassis">
+    <span class="rivet tl" aria-hidden="true"></span>
+    <span class="rivet tr" aria-hidden="true"></span>
+    <span class="rivet bl" aria-hidden="true"></span>
+    <span class="rivet br" aria-hidden="true"></span>
+    <svg class="perimeter-traces" viewBox="0 0 360 720" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M18 4 H116 M244 4 H342 M18 716 H112 M248 716 H342" stroke="#26343B" stroke-width="1" vector-effect="non-scaling-stroke" fill="none" />
+    </svg>
+
     <header class="chamfer-box header-plate">
       <div id="glyphWell" class="chamfer-box glyph-well" aria-hidden="true">
-        <svg class="glyph-svg" width="28" height="28" viewBox="0 0 128 128" fill="none" stroke="#15FFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-          <path class="glyph-ring-1" d="M 64,12 A 52,52 0 1 1 63.9,12 Z" stroke-dasharray="21.78 21.78" stroke-width="2.5" />
-          <path class="glyph-ring-2" d="M 64,20 A 44,44 0 1 1 63.9,20 Z" stroke-dasharray="10 10" stroke-width="1.8" opacity="0.7" />
-          <path d="M64 30 L91.3 47 L91.3 81 L64 98 L36.7 81 L36.7 47 Z" />
-          <text x="64" y="67" text-anchor="middle" dominant-baseline="middle" fill="#15FFFF" stroke="none" font-size="56" font-weight="700" font-family="'Cinzel Decorative', Georgia, serif">Ψ</text>
+        <svg class="glyph-svg" width="28" height="28" viewBox="0 0 128 128" fill="none" stroke="#15FFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path class="glyph-ring-1" d="M 64,12 A 52,52 0 1 1 63.9,12 Z" stroke-dasharray="21.78 21.78" stroke-width="2" />
+          <path class="glyph-ring-2" d="M 64,20 A 44,44 0 1 1 63.9,20 Z" stroke-dasharray="10 10" stroke-width="1.5" opacity="0.7" />
+          <path d="M64 30 L91.3 47 L91.3 81 L64 98 L36.7 81 L36.7 47 Z" stroke-width="1.5" />
+          <text x="64" y="67" text-anchor="middle" dominant-baseline="middle" fill="#15FFFF" stroke="none" font-size="52" font-weight="700" font-family="'Cinzel Decorative', Georgia, serif">Ψ</text>
         </svg>
       </div>
       <div class="header-text">
         <h1 class="brand-title">4NDR0HANDS</h1>
-        <p id="statusLine" class="brand-sub">READY // 3LG v1.1</p>
+        <p id="statusLine" class="brand-sub">4NDR0TOOLS BY 4NDR0MEDA RESEARCH</p>
       </div>
     </header>
+
+    <section class="telemetry-row" aria-label="Bridge telemetry">
+      <div id="bridgeChip" class="chamfer-box telemetry-chip">
+        <span class="chip-label">BRIDGE LINK</span>
+        <span id="bridgeState" class="chip-value">OFFLINE</span>
+      </div>
+      <div class="chamfer-box telemetry-chip">
+        <span class="chip-label">EXT ID</span>
+        <span id="extId" class="chip-value">PENDING</span>
+      </div>
+    </section>
 
     <section class="control-block">
       <div class="row-between">
@@ -28,9 +47,9 @@
         <button id="gateToggle" type="button" class="chamfer-box btn-mini" aria-label="Toggle approval gate policy">GATE: TIERED</button>
       </div>
       <div class="preset-row" role="group" aria-label="LLM backend presets">
-        <button type="button" class="chamfer-box btn-preset" data-preset="gemini">GEMINI FLASH</button>
-        <button type="button" class="chamfer-box btn-preset" data-preset="modal">MODAL QWEN</button>
-        <button type="button" class="chamfer-box btn-preset" data-preset="ollama">OLLAMA</button>
+        <button type="button" class="chamfer-box btn-preset" data-preset="gemini" aria-label="Use Gemini Flash preset">GEMINI FLASH</button>
+        <button type="button" class="chamfer-box btn-preset" data-preset="modal" aria-label="Use Modal Qwen preset">MODAL QWEN</button>
+        <button type="button" class="chamfer-box btn-preset" data-preset="ollama" aria-label="Use local Ollama preset">OLLAMA</button>
       </div>
     </section>
 
@@ -40,15 +59,15 @@
         <textarea id="goalInput" rows="3" placeholder="e.g. Open Security and quality and inspect the open alert" aria-label="Browser task goal"></textarea>
       </div>
       <div class="action-row">
-        <button id="runGoal" type="button" class="chamfer-box btn-chamfer btn-primary">RUN TASK</button>
-        <button id="stopGoal" type="button" class="chamfer-box btn-chamfer btn-destructive">STOP</button>
+        <button id="runGoal" type="button" class="chamfer-box btn-chamfer btn-primary" aria-label="Run autonomous browser task">RUN TASK</button>
+        <button id="stopGoal" type="button" class="chamfer-box btn-chamfer btn-destructive" aria-label="Stop running task">STOP</button>
       </div>
     </section>
 
     <section class="control-block">
       <div class="row-between">
         <span class="panel-slash">03 // OPERATIONS LOG</span>
-        <span id="phaseBadge" class="phase-badge">IDLE</span>
+        <span id="phaseBadge" class="chamfer-box phase-badge">IDLE</span>
       </div>
       <div id="opsLog" class="chamfer-box log-box" role="log" aria-live="polite"></div>
     </section>
@@ -56,13 +75,53 @@
     <section class="control-block">
       <div class="row-between">
         <span class="panel-slash">04 // MODE 1 RELAY</span>
-        <button id="copyDom" type="button" class="chamfer-box btn-mini">COPY DOM</button>
+        <button id="copyDom" type="button" class="chamfer-box btn-mini" aria-label="Copy active tab compact DOM">COPY DOM</button>
       </div>
       <div class="chamfer-box input-recess">
         <textarea id="relayJson" rows="3" placeholder='Paste {"expected_dom_hash":"...","ops":[...]}' aria-label="Relay JSON action packet"></textarea>
       </div>
-      <button id="runRelay" type="button" class="chamfer-box btn-chamfer btn-full">RUN RELAY PACKET</button>
+      <button id="runRelay" type="button" class="chamfer-box btn-chamfer btn-full" aria-label="Execute relay JSON packet">RUN RELAY PACKET</button>
     </section>
+
+    <details id="configDrawer" class="chamfer-box sub-plate config-drawer">
+      <summary class="panel-slash config-summary">05 // BRIDGE &amp; API CONFIG</summary>
+      <div class="config-body">
+        <div class="field-group">
+          <label class="field-label" for="port">BRIDGE PORT (127.0.0.1)</label>
+          <span class="chamfer-box input-recess"><input id="port" type="number" value="17777"></span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="token">SESSION TOKEN (4ndr0hands.token)</label>
+          <span class="chamfer-box input-recess"><input id="token" type="password" placeholder="paste 64-char hex token"></span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="ollamaUrl">LLM ENDPOINT (GEMINI / MODAL / OLLAMA)</label>
+          <span class="chamfer-box input-recess"><input id="ollamaUrl" type="text" value="http://127.0.0.1:11434/v1/chat/completions"></span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="ollamaModel">MODEL ID</label>
+          <span class="chamfer-box input-recess"><input id="ollamaModel" type="text" value="qwen2.5-coder:7b"></span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="llmApiKey">API KEY (SAVED PER PRESET)</label>
+          <span class="chamfer-box input-recess"><input id="llmApiKey" type="password" placeholder="Bearer key for Gemini or Modal"></span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="allowlist">ORIGIN ALLOWLIST (BLANK = ACTIVE TAB)</label>
+          <span class="chamfer-box input-recess"><input id="allowlist" type="text" placeholder="https://github.com,https://modal.com"></span>
+        </div>
+
+        <div class="action-row">
+          <button id="save" type="button" class="chamfer-box btn-chamfer btn-primary" aria-label="Save configuration and connect bridge">CONNECT BRIDGE</button>
+          <button id="disconnect" type="button" class="chamfer-box btn-chamfer btn-destructive" aria-label="Disconnect bridge">DROP</button>
+        </div>
+      </div>
+    </details>
   </main>
   <script src="sidepanel.js"></script>
 </body>

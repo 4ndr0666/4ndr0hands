@@ -1,20 +1,29 @@
-/* extension/sidepanel.css — 3lectric6lass v1.1 Side Panel Console */
+/* extension/sidepanel.css — 3lectric6lass v1.1 Brushed Titanium Parity (matched to 4ndr0666/repoforge) */
 :root {
-  --metal-950: #080d11;
-  --metal-900: #0d1419;
-  --metal-850: #111a20;
-  --metal-700: #26343b;
-  --metal-100: #d6e0e3;
+  --threeglass-metal-950: #080d11;
+  --threeglass-metal-900: #0d1419;
+  --threeglass-metal-850: #111a20;
+  --threeglass-metal-800: #172229;
+  --threeglass-metal-700: #26343b;
+  --threeglass-metal-500: #52616a;
+  --threeglass-metal-300: #9aa7ac;
+  --threeglass-metal-100: #d6e0e3;
   --text-primary: #c7d1d5;
   --text-secondary: #8d9aa0;
   --text-disabled: #56636a;
+  --inactive-groove: #202b31;
   --emitter: #15ffff;
   --emitter-hi: #8fffff;
   --emitter-shadow: #00666b;
   --danger: #e32655;
+  --warning: #c58b43;
+  --success: #78b99a;
   --font-brand: "Cinzel Decorative", "Cinzel", Georgia, serif;
   --font-display: "Orbitron", "JetBrains Mono", monospace;
   --font-data: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* RepoForge canonical non-repeating horizontal brushed titanium alloy grain (zero external requests) */
+  --brushed-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='256'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.72' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.80  0 0 0 0 0.87  0 0 0 0 0.91  0 0 0 0.13 0'/%3E%3C/filter%3E%3Crect width='640' height='256' filter='url(%23b)'/%3E%3C/svg%3E");
 }
 
 * { box-sizing: border-box; }
@@ -23,60 +32,119 @@ html, body {
   margin: 0;
   padding: 0;
   min-height: 100vh;
-  background: var(--metal-950);
+  background-color: #060a0d;
+  background-image:
+    var(--brushed-grain),
+    radial-gradient(ellipse 85% 55% at 50% 0%, rgba(44, 66, 78, 0.45), transparent 72%),
+    linear-gradient(125deg, #0b1217 0%, #17242d 28%, #0c141a 56%, #192831 84%, #090f14 100%);
+  background-attachment: fixed;
   color: var(--text-primary);
   font-family: var(--font-data);
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.44;
+  overflow-x: hidden;
 }
 
 @keyframes sp-spin-cw { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes sp-spin-ccw { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
+/* RepoForge canonical 8-sided 45-deg chamfered border engine (::before frame + ::after brushed plate) */
 .chamfer-box {
   position: relative;
+  z-index: 1;
   isolation: isolate;
-  --c: 8px;
+  --c: 10px;
   --bw: 1px;
-  --frame: linear-gradient(180deg, #3c4d57 0%, #26343b 48%, #182228 100%);
-  --plate: linear-gradient(180deg, #121c22 0%, #0d1419 100%);
+  --frame: linear-gradient(155deg, #5c717d 0%, #2a3942 48%, #162026 100%);
+  --plate: var(--brushed-grain), linear-gradient(160deg, #16232b 0%, #0e171d 52%, #0a1116 100%);
 }
 .chamfer-box::before,
 .chamfer-box::after {
   content: "";
   position: absolute;
   pointer-events: none;
+}
+.chamfer-box::before {
+  inset: 0;
+  z-index: -2;
+  background: var(--frame);
   clip-path: polygon(
-    var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c),
-    100% calc(100% - var(--c)), calc(100% - var(--c)) 100%,
-    var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)
+    var(--c) 0, calc(100% - var(--c)) 0,
+    100% var(--c), 100% calc(100% - var(--c)),
+    calc(100% - var(--c)) 100%, var(--c) 100%,
+    0 calc(100% - var(--c)), 0 var(--c)
   );
 }
-.chamfer-box::before { inset: 0; background: var(--frame); z-index: -2; }
-.chamfer-box::after  { inset: var(--bw); background: var(--plate); z-index: -1; }
+.chamfer-box::after {
+  inset: var(--bw);
+  z-index: -1;
+  background: var(--plate);
+  clip-path: polygon(
+    calc(var(--c) - var(--bw) * 0.42) 0, calc(100% - var(--c) + var(--bw) * 0.42) 0,
+    100% calc(var(--c) - var(--bw) * 0.42), 100% calc(100% - var(--c) + var(--bw) * 0.42),
+    calc(100% - var(--c) + var(--bw) * 0.42) 100%, calc(var(--c) - var(--bw) * 0.42) 100%,
+    0 calc(100% - var(--c) + var(--bw) * 0.42), 0 calc(var(--c) - var(--bw) * 0.42)
+  );
+  box-shadow: inset 0 1px 0 rgba(214, 224, 227, 0.11), inset 0 -1px 0 rgba(0, 0, 0, 0.85);
+}
 
 .chassis {
-  --c: 12px;
+  --c: 14px;
   --bw: 1.5px;
+  --frame: linear-gradient(150deg, #627885 0%, #2c3c46 35%, #19252c 70%, #445864 100%);
+  --plate: var(--brushed-grain),
+    radial-gradient(ellipse 90% 60% at 50% 8%, rgba(36, 56, 68, 0.58), transparent 68%),
+    linear-gradient(135deg, #121d24 0%, #0d151b 45%, #16242d 82%, #0b1217 100%);
   margin: 8px;
-  padding: 12px;
+  padding: 14px 12px 12px;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
+/* Machined corner rivets strictly outside reading zones */
+.rivet {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 32%, #7f94a0 0%, #2f3e47 55%, #090e12 100%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.82);
+  pointer-events: none;
+  z-index: 3;
+}
+.rivet.tl { top: 9px; left: 9px; }
+.rivet.tr { top: 9px; right: 9px; }
+.rivet.bl { bottom: 9px; left: 9px; }
+.rivet.br { bottom: 9px; right: 9px; }
+
+.perimeter-traces {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  pointer-events: none;
+  z-index: 0;
+}
+
 .header-plate {
+  --c: 10px;
+  --bw: 1.5px;
+  --frame: linear-gradient(180deg, #5c717e 0%, #28363e 55%, #151e24 100%);
+  --plate: var(--brushed-grain), linear-gradient(180deg, #131e26 0%, #0a1015 62%, #0f181f 100%);
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
+  padding: 9px 11px;
 }
 
 .glyph-well {
-  --c: 6px;
-  --plate: linear-gradient(180deg, #080d11, #0d1419);
-  width: 38px;
-  height: 38px;
+  --c: 7px;
+  --bw: 1.5px;
+  --frame: linear-gradient(145deg, var(--emitter) 0%, var(--emitter-shadow) 65%, #1c2b33 100%);
+  --plate: radial-gradient(circle at 50% 50%, rgba(21, 255, 255, 0.16) 0%, #070d11 72%);
+  width: 40px;
+  height: 40px;
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -85,17 +153,87 @@ html, body {
 .glyph-well.running .glyph-ring-1 { animation: sp-spin-cw 2.8s linear infinite; }
 .glyph-well.running .glyph-ring-2 { animation: sp-spin-ccw 5.2s linear infinite; }
 
+.header-text { min-width: 0; }
 .brand-title {
   margin: 0;
+  padding-bottom: 4px;
   font-family: var(--font-brand);
-  font-size: 16px;
-  letter-spacing: 0.06em;
-  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.05;
+  color: var(--emitter);
+  text-shadow:
+    0 0 2px rgba(143, 255, 255, 0.85),
+    0 0 12px rgba(21, 255, 255, 0.45),
+    0 2px 4px rgba(0, 0, 0, 0.9);
+  position: relative;
+  display: inline-block;
+}
+.brand-title::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: -12px;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(143, 255, 255, 0.98) 0%,
+    rgba(21, 255, 255, 0.92) 45%,
+    rgba(21, 255, 255, 0.32) 78%,
+    rgba(21, 255, 255, 0.0) 100%
+  );
+  box-shadow: 0 0 6px rgba(21, 255, 255, 0.72);
 }
 .brand-sub {
-  margin: 2px 0 0;
+  margin: 4px 0 0;
   font-size: 10px;
+  letter-spacing: 0.1em;
   color: var(--text-secondary);
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.telemetry-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.telemetry-chip {
+  --c: 6px;
+  --bw: 1px;
+  --frame: linear-gradient(160deg, #566b77 0%, #24323a 100%);
+  --plate: var(--brushed-grain), linear-gradient(180deg, #131f27 0%, #090e12 100%);
+  padding: 6px 8px;
+  min-width: 0;
+}
+.telemetry-chip.active {
+  --frame: linear-gradient(135deg, var(--emitter-hi), var(--emitter) 45%, var(--emitter-shadow));
+}
+.chip-label {
+  display: block;
+  font-size: 9px;
+  color: var(--text-secondary);
+  letter-spacing: 0.08em;
+}
+.chip-value {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.telemetry-chip.active .chip-value {
+  color: var(--emitter);
+  text-shadow: 0 0 6px rgba(21, 255, 255, 0.45);
 }
 
 .control-block {
@@ -114,15 +252,21 @@ html, body {
 .panel-slash {
   font-family: var(--font-display);
   font-size: 10px;
-  letter-spacing: 0.08em;
+  font-weight: 700;
+  letter-spacing: 0.09em;
   color: var(--text-secondary);
 }
 
 .phase-badge {
+  --c: 3px;
+  --frame: linear-gradient(155deg, #566b77 0%, #24323a 100%);
+  --plate: var(--brushed-grain), linear-gradient(180deg, #111c23, #080d11);
   font-family: var(--font-display);
-  font-size: 10px;
+  font-size: 9px;
+  font-weight: 700;
   color: var(--emitter);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
 }
 
 .preset-row {
@@ -133,31 +277,44 @@ html, body {
 
 .btn-preset, .btn-mini {
   --c: 4px;
-  --plate: linear-gradient(180deg, #0c1419, #080d11);
+  --bw: 1px;
+  --frame: linear-gradient(160deg, #5a707c 0%, #2a3942 55%, #182329 100%);
+  --plate: var(--brushed-grain), linear-gradient(180deg, #18262f 0%, #0d161c 55%, #091015 100%);
   background: transparent;
   border: 0;
   color: var(--text-secondary);
   font-family: var(--font-display);
   font-size: 9px;
-  letter-spacing: 0.05em;
-  padding: 5px 6px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding: 6px 6px;
   cursor: pointer;
+  transition: color 120ms ease;
+}
+.btn-preset:hover, .btn-mini:hover {
+  --frame: linear-gradient(145deg, var(--emitter-hi) 0%, var(--emitter) 55%, #008b92 100%);
+  color: var(--emitter);
 }
 .btn-preset.active, .btn-mini.active {
-  --frame: linear-gradient(135deg, var(--emitter-hi), var(--emitter) 45%, var(--emitter-shadow));
+  --frame: linear-gradient(145deg, var(--emitter-hi) 0%, var(--emitter) 50%, #008b92 100%);
+  --plate: var(--brushed-grain),
+    radial-gradient(ellipse 80% 70% at 50% 0%, rgba(21, 255, 255, 0.16), transparent 72%),
+    linear-gradient(180deg, #0e252e 0%, #08171e 100%);
   color: var(--emitter);
 }
 
 .input-recess {
   --c: 4px;
-  --plate: linear-gradient(180deg, #080d11, #0b1116);
+  --frame: linear-gradient(160deg, #4b5f6a 0%, #24323a 55%, #141d22 100%);
+  --plate: var(--brushed-grain), linear-gradient(180deg, #080d11 0%, #0c141a 100%);
+  display: block;
 }
 .input-recess:focus-within {
   --frame: linear-gradient(90deg, var(--emitter), var(--emitter-shadow) 65%, #26343b);
 }
-.input-recess textarea {
+.input-recess textarea,
+.input-recess input {
   width: 100%;
-  resize: vertical;
   background: transparent;
   border: 0;
   color: var(--text-primary);
@@ -165,9 +322,12 @@ html, body {
   font-family: var(--font-data);
   font-size: 11px;
   padding: 7px 8px;
-  outline: none;
 }
-.input-recess textarea::placeholder { color: var(--text-disabled); }
+.input-recess textarea:focus:not(:focus-visible),
+.input-recess input:focus:not(:focus-visible) { outline: none; }
+.input-recess textarea { resize: vertical; }
+.input-recess textarea::placeholder,
+.input-recess input::placeholder { color: var(--text-disabled); }
 
 .action-row {
   display: grid;
@@ -177,31 +337,49 @@ html, body {
 
 .btn-chamfer {
   --c: 5px;
-  --plate: linear-gradient(180deg, #111a20, #0b1116);
+  --bw: 1.5px;
+  --frame: linear-gradient(160deg, #5a707c 0%, #2a3942 55%, #182329 100%);
+  --plate: var(--brushed-grain), linear-gradient(180deg, #18262f 0%, #0d161c 55%, #091015 100%);
   background: transparent;
   border: 0;
-  color: var(--text-primary);
+  color: var(--threeglass-metal-100);
   font-family: var(--font-display);
   font-size: 11px;
-  letter-spacing: 0.06em;
-  padding: 8px 10px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  padding: 8px 11px;
   cursor: pointer;
+  transition: color 120ms ease;
+}
+.btn-chamfer:hover {
+  --frame: linear-gradient(145deg, var(--emitter-hi) 0%, var(--emitter) 55%, #008b92 100%);
+  color: var(--emitter);
 }
 .btn-chamfer.btn-primary {
-  --frame: linear-gradient(180deg, var(--emitter-hi), var(--emitter) 50%, #008b92);
-  color: var(--metal-100);
+  color: var(--emitter);
+  --frame: linear-gradient(145deg, var(--emitter-hi) 0%, var(--emitter) 50%, #008b92 100%);
+  --plate: var(--brushed-grain),
+    radial-gradient(ellipse 80% 70% at 50% 0%, rgba(21, 255, 255, 0.17), transparent 72%),
+    linear-gradient(180deg, #0e252e 0%, #08171e 100%);
 }
+.btn-chamfer.btn-primary:hover { color: #ffffff; }
 .btn-chamfer.btn-destructive {
-  --frame: linear-gradient(180deg, #ff5d87, var(--danger) 55%, #7e1330);
-  color: var(--metal-100);
+  color: #ff4b78;
+  --frame: linear-gradient(145deg, #ff5d87 0%, var(--danger) 55%, #7e1330 100%);
+  --plate: var(--brushed-grain),
+    radial-gradient(ellipse 80% 70% at 50% 0%, rgba(227, 38, 85, 0.20), transparent 72%),
+    linear-gradient(180deg, #210e15 0%, #14090d 100%);
 }
+.btn-chamfer.btn-destructive:hover { color: #ff9bb4; }
 .btn-full { width: 100%; }
 
 .log-box {
   --c: 5px;
-  --plate: linear-gradient(180deg, #080d11, #0b1116);
-  min-height: 92px;
-  max-height: 220px;
+  --frame: linear-gradient(160deg, #4b5f6a 0%, #24323a 55%, #141d22 100%);
+  --plate: var(--brushed-grain), linear-gradient(180deg, #080d11 0%, #0c141a 100%);
+  min-height: 88px;
+  max-height: 210px;
   overflow-y: auto;
   padding: 7px 9px;
   display: flex;
@@ -209,13 +387,54 @@ html, body {
   gap: 4px;
   font-size: 11px;
 }
-.log-line { color: #9fb3bc; word-break: break-word; }
-.log-line.ok { color: #78b99a; }
+.log-line { color: var(--text-primary); word-break: break-word; }
+.log-line.ok { color: var(--success); }
 .log-line.err { color: #ff6b8b; }
+
+.sub-plate {
+  --c: 7px;
+  --frame: linear-gradient(155deg, #5c717d 0%, #2a3942 48%, #162026 100%);
+  --plate: var(--brushed-grain), linear-gradient(160deg, #16232b 0%, #0e171d 52%, #0a1116 100%);
+  padding: 8px 10px;
+}
+.config-summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.config-summary::-webkit-details-marker { display: none; }
+.config-summary::after {
+  content: "+";
+  color: var(--text-secondary);
+  font-family: var(--font-data);
+  font-size: 12px;
+}
+.config-drawer[open] .config-summary::after { content: "-"; color: var(--emitter); }
+.config-body {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.field-group { display: flex; flex-direction: column; gap: 3px; }
+.field-label {
+  font-size: 9px;
+  color: var(--text-secondary);
+  letter-spacing: 0.05em;
+}
+
+/* Recessed scrollbar per 3lectric6lass Section 10.2 */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--threeglass-metal-950); }
+::-webkit-scrollbar-thumb { background: var(--threeglass-metal-700); }
+::-webkit-scrollbar-thumb:hover { background: var(--emitter-shadow); }
 
 :focus-visible { outline: 2px solid var(--emitter); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   .glyph-well.running .glyph-ring-1,
   .glyph-well.running .glyph-ring-2 { animation: none; }
+  .btn-chamfer, .btn-preset, .btn-mini { transition: none; }
 }

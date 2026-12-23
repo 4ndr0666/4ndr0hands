@@ -157,19 +157,33 @@
       @keyframes a4-spin-cw { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
       @keyframes a4-spin-ccw { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
       .hud {
+        position: relative;
+        isolation: isolate;
         min-width: 280px;
         max-width: 390px;
-        background: #0D1419;
         color: #C7D1D5;
-        border: 1px solid #26343B;
-        border-left: 2px solid #15FFFF;
         padding: 9px 12px;
         font: 12px/1.4 "JetBrains Mono", ui-monospace, monospace;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
-        clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+        --c: 10px;
+        --bw: 1px;
+        --brushed-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='256'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.72' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.80  0 0 0 0 0.87  0 0 0 0 0.91  0 0 0 0.13 0'/%3E%3C/filter%3E%3Crect width='640' height='256' filter='url(%23b)'/%3E%3C/svg%3E");
+        --frame: linear-gradient(150deg, #15FFFF 0%, #00666B 18%, #5c717d 45%, #2a3942 75%, #162026 100%);
+        --plate: var(--brushed-grain), radial-gradient(ellipse 90% 60% at 50% 8%, rgba(36, 56, 68, 0.52), transparent 68%), linear-gradient(135deg, #121d24 0%, #0d151b 48%, #16242d 85%, #0b1217 100%);
       }
-      .hud.state-error { border-left-color: #E32655; }
-      .hud.state-done { border-left-color: #15FFFF; }
+      .hud::before, .hud::after {
+        content: "";
+        position: absolute;
+        pointer-events: none;
+        clip-path: polygon(
+          var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c),
+          100% calc(100% - var(--c)), calc(100% - var(--c)) 100%,
+          var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)
+        );
+      }
+      .hud::before { inset: 0; background: var(--frame); z-index: -2; }
+      .hud::after  { inset: var(--bw); background: var(--plate); z-index: -1; box-shadow: inset 0 1px 0 rgba(214, 224, 227, 0.11), inset 0 -1px 0 rgba(0, 0, 0, 0.85); }
+      .hud.state-error { --frame: linear-gradient(90deg, #E32655 0%, #7E1330 3%, #26343B 4%, #182228 100%); }
+      .hud.state-done { --frame: linear-gradient(90deg, #78B99A 0%, #26343B 4%, #182228 100%); }
       .row { display: flex; align-items: center; gap: 10px; }
       .glyph-wrap { flex: 0 0 28px; height: 28px; display: flex; align-items: center; justify-content: center; }
       .glyph-svg { display: block; overflow: visible; }
@@ -180,7 +194,7 @@
       .hud.state-error .glyph-core-psi { fill: #E32655; }
       .meta { flex: 1 1 auto; min-width: 0; }
       .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-      .phase { color: #D6E0E3; font-weight: 700; letter-spacing: 0.04em; font-size: 11px; }
+      .phase { color: #D6E0E3; font-family: "Orbitron", "JetBrains Mono", monospace; font-weight: 700; letter-spacing: 0.06em; font-size: 11px; }
       .hud.state-error .phase { color: #FF6B8B; }
       .timer { color: #15FFFF; font-size: 11px; font-variant-numeric: tabular-nums; }
       .detail { color: #9FB3BC; font-size: 11px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

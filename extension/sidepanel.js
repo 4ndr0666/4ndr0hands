@@ -1,4 +1,6 @@
-// extension/sidepanel.js — 4NDR0HANDS 3lectric6lass Side Panel Console controller
+// extension/sidepanel.js — 4NDR0HANDS Unified 3lectric6lass Side Panel Console controller
+const CONFIG_FIELDS = ['port', 'token', 'ollamaUrl', 'ollamaModel', 'llmApiKey', 'allowlist'];
+
 const PRESETS = {
   gemini: {
     ollamaUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
@@ -24,6 +26,10 @@ const opsLog = document.getElementById('opsLog');
 const gateToggle = document.getElementById('gateToggle');
 const goalInput = document.getElementById('goalInput');
 const relayJson = document.getElementById('relayJson');
+const configDrawer = document.getElementById('configDrawer');
+const bridgeChip = document.getElementById('bridgeChip');
+const bridgeState = document.getElementById('bridgeState');
+const extIdEl = document.getElementById('extId');
 
 let gatePolicy = 'tiered';
 
@@ -54,27 +60,79 @@ function renderGate() {
   gateToggle.classList.toggle('active', gatePolicy === 'strict');
 }
 
+function parsePort(raw) {
+  const n = Number(String(raw ?? '').trim());
+  return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : 17777;
+}
+
+function readFieldValue(k) {
+  const raw = document.getElementById(k).value.trim();
+  return k === 'port' ? parsePort(raw) : raw;
+}
+
+function readConfigFields() {
+  const next = {};
+  for (const k of CONFIG_FIELDS) next[k] = readFieldValue(k);
+  return next;
+}
+
+function persistConfigField(k) {
+  const val = readFieldValue(k);
+  const patch = { [k]: val };
+  if (k === 'llmApiKey') {
+    const active = detectPreset(document.getElementById('ollamaUrl').value);
+    if (active) patch[PRESETS[active].keySlot] = val;
+  }
+  if (k === 'ollamaUrl') renderPresets(detectPreset(val));
+  chrome.storage.local.set(patch);
+}
+
 async function applyPreset(name) {
   const p = PRESETS[name];
   if (!p) return;
   const stored = await chrome.storage.local.get([p.keySlot]);
+  const savedKey = stored[p.keySlot] || '';
+  document.getElementById('ollamaUrl').value = p.ollamaUrl;
+  document.getElementById('ollamaModel').value = p.ollamaModel;
+  document.getElementById('llmApiKey').value = savedKey;
   await chrome.storage.local.set({
     ollamaUrl: p.ollamaUrl,
     ollamaModel: p.ollamaModel,
-    llmApiKey: stored[p.keySlot] || '',
+    llmApiKey: savedKey,
   });
   renderPresets(name);
-  appendLog(`Backend -> ${p.ollamaModel}`, 'ok');
+  if ((name === 'gemini' || name === 'modal') && !savedKey) {
+    configDrawer.open = true;
+    appendLog(`Backend -> ${p.ollamaModel} (enter API key in 05 // CONFIG)`, 'err');
+  } else {
+    appendLog(`Backend -> ${p.ollamaModel}`, 'ok');
+  }
+}
+
+async function refreshBridgeStatus() {
+  let res = null;
+  try { res = await chrome.runtime.sendMessage({ type: '4ndr0hands_bridge_status' }); } catch {}
+  const connected = Boolean(res?.connected);
+  bridgeChip.classList.toggle('active', connected);
+  bridgeState.textContent = connected ? 'ONLINE' : 'OFFLINE';
+  extIdEl.textContent = res?.extId || 'UNKNOWN';
+  extIdEl.title = res?.extId || '';
 }
 
 async function init() {
-  const stored = await chrome.storage.local.get(['ollamaUrl', 'gatePolicy']);
+  const stored = await chrome.storage.local.get([...CONFIG_FIELDS, 'gatePolicy']);
+  for (const k of CONFIG_FIELDS) {
+    const el = document.getElementById(k);
+    if (stored[k] !== undefined) el.value = stored[k];
+    el.addEventListener('input', () => persistConfigField(k));
+  }
   gatePolicy = stored.gatePolicy === 'strict' ? 'strict' : 'tiered';
   renderGate();
-  renderPresets(detectPreset(stored.ollamaUrl));
+  renderPresets(detectPreset(document.getElementById('ollamaUrl').value));
   for (const btn of document.querySelectorAll('.btn-preset')) {
     btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
   }
+  await refreshBridgeStatus();
 }
 
 gateToggle.addEventListener('click', async () => {
@@ -82,6 +140,19 @@ gateToggle.addEventListener('click', async () => {
   await chrome.storage.local.set({ gatePolicy });
   renderGate();
   appendLog(`Approval policy -> ${gatePolicy}`, 'ok');
+});
+
+document.getElementById('save').addEventListener('click', async () => {
+  await chrome.storage.local.set(readConfigFields());
+  await chrome.runtime.sendMessage({ type: '4ndr0hands_bridge_reconnect' });
+  appendLog('Bridge reconnect requested.', 'ok');
+  setTimeout(refreshBridgeStatus, 300);
+});
+
+document.getElementById('disconnect').addEventListener('click', async () => {
+  await chrome.runtime.sendMessage({ type: '4ndr0hands_bridge_disconnect' });
+  appendLog('Bridge disconnected.', 'err');
+  setTimeout(refreshBridgeStatus, 150);
 });
 
 document.getElementById('runGoal').addEventListener('click', async () => {
