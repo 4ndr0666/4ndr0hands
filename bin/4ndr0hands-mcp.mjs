@@ -9,7 +9,7 @@ import readline from 'node:readline';
 const RUNTIME_DIR = process.env.XDG_RUNTIME_DIR || `/tmp/4ndr0hands-${process.getuid?.() ?? 'user'}`;
 const SOCK_PATH = process.env.ANDR0HANDS_SOCK || path.join(RUNTIME_DIR, '4ndr0hands.sock');
 const PROTOCOL_VERSION = '2024-11-05';
-const SERVER_INFO = { name: '4ndr0hands', version: '1.4.0' };
+const SERVER_INFO = { name: '4ndr0hands', version: '1.5.6' };
 
 const TOOLS = [
   {
@@ -29,7 +29,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         prompt: { type: 'string', description: 'Concrete browser goal to complete.' },
-        max_steps: { type: 'integer', minimum: 1, maximum: 16, description: 'Optional max ReAct steps (default 8).' },
+        max_steps: { type: 'integer', minimum: 1, maximum: 24, description: 'Optional max ReAct steps (default 12).' },
       },
       required: ['prompt'],
       additionalProperties: false,
