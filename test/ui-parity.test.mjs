@@ -60,4 +60,6 @@ for (const id of ['bridgeChip', 'bridgeState', 'extId', 'port', 'token', 'ollama
   assert.match(html, new RegExp(`id="${id}"`), `Missing unified config DOM id: ${id}`);
 }
 
+assert.doesNotMatch(spJs, /\.includes\(['"](?:generativelanguage\.googleapis\.com|\.modal\.run|127\.0\.0\.1:11434)['"]\)/, 'detectPreset must parse URL hostname, not substring match');
+
 console.log('UI_PARITY_PASSED: unified_sidepanel=ok, gate1_chamfer=ok, gate2_brushed_substrate=ok, gate3_typography_glyph=ok, gate4_a11y_hygiene=ok');

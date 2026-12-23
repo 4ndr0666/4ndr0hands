@@ -42,10 +42,18 @@ function appendLog(text, kind = '') {
 }
 
 function detectPreset(url) {
-  const u = String(url || '').toLowerCase();
-  if (u.includes('generativelanguage.googleapis.com')) return 'gemini';
-  if (u.includes('.modal.run')) return 'modal';
-  if (u.includes('127.0.0.1:11434') || u.includes('localhost:11434')) return 'ollama';
+  let parsed;
+  try {
+    parsed = new URL(String(url || '').trim());
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (parsed.protocol === 'https:' && host === 'generativelanguage.googleapis.com') return 'gemini';
+  if (parsed.protocol === 'https:' && host.endsWith('.modal.run')) return 'modal';
+  if (parsed.protocol === 'http:' && (host === '127.0.0.1' || host === 'localhost') && parsed.port === '11434') {
+    return 'ollama';
+  }
   return null;
 }
 
