@@ -1,5 +1,7 @@
 # 4ndr0hands
 
+[![CI](https://github.com/4ndr0666/4ndr0hands/actions/workflows/ci.yml/badge.svg)](https://github.com/4ndr0666/4ndr0hands/actions/workflows/ci.yml) [![CodeQL](https://github.com/4ndr0666/4ndr0hands/actions/workflows/codeql.yml/badge.svg)](https://github.com/4ndr0666/4ndr0hands/actions/workflows/codeql.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/4ndr0666/4ndr0hands/badge)](https://scorecard.dev/viewer/?uri=github.com/4ndr0666/4ndr0hands)
+
 **House:** [4NDR0MEDA Research](https://github.com/4ndr0666) · **Doctrine:** `4ndr0neering` · **UI Spec:** `3lectric6lass`
 
 > **4NDR0MEDA Research** builds minimal, zero-bloat systems and AI tooling grounded in the **4ndr0neering** doctrine: smallest possible dependency surface, fail-closed security boundaries, and air-gapped, receipt-backed verification out of the box. Interactive surfaces conform to the **3lectric6lass** specification.
