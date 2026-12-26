@@ -48,9 +48,9 @@ def serve():
         MODEL_ID,
         "--host", "0.0.0.0",
         "--port", str(VLLM_PORT),
-        "--api-key", api_key,
         "--max-model-len", "8192",
         "--enforce-eager",
         "--uvicorn-log-level", "warning",
     ]
-    subprocess.Popen(cmd)
+    child_env = {**os.environ, "VLLM_API_KEY": api_key}
+    subprocess.Popen(cmd, env=child_env)

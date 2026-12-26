@@ -16,11 +16,13 @@ const TOOLS = [
     name: 'browser_status',
     description: 'Check whether the 4ndr0hands Thorium extension is connected to the local 0600 bridge.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'browser_dump',
     description: 'Capture a redacted interactive DOM snapshot (with deterministic dom_hash) of the active Thorium tab.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'browser_ask',
@@ -34,6 +36,7 @@ const TOOLS = [
       required: ['prompt'],
       additionalProperties: false,
     },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   },
   {
     name: 'browser_run',
@@ -52,11 +55,13 @@ const TOOLS = [
       required: ['ops'],
       additionalProperties: false,
     },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   },
   {
     name: 'browser_stop',
     description: 'Immediately abort any running 4ndr0hands browser task and clear in-page overlays.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
 ];
 

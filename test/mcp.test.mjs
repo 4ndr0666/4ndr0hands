@@ -65,10 +65,29 @@ try {
   assert.equal(init.result.serverInfo.name, '4ndr0hands');
   assert.ok(init.result.capabilities?.tools);
 
-  // 2. tools/list
+  // 2. tools/list + explicit 4-flag MCP tool annotations
   const list = await rpc({ id: 2, method: 'tools/list' });
   const names = list.result.tools.map((t) => t.name).sort();
   assert.deepEqual(names, ['browser_ask', 'browser_dump', 'browser_run', 'browser_status', 'browser_stop']);
+  const expectedAnnotations = {
+    browser_status: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    browser_dump: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    browser_ask: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    browser_run: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    browser_stop: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  };
+  for (const tool of list.result.tools) {
+    assert.deepEqual(
+      tool.annotations,
+      expectedAnnotations[tool.name],
+      `tool ${tool.name} must declare explicit 4-flag boolean MCP annotations`
+    );
+  }
+
+  // 2b. modal/serve_qwen.py passes VLLM_API_KEY via env, never --api-key in argv
+  const modalSrc = fs.readFileSync(new URL('../modal/serve_qwen.py', import.meta.url), 'utf8');
+  assert.doesNotMatch(modalSrc, /--api-key/, 'modal/serve_qwen.py must not pass VLLM_API_KEY via CLI argv');
+  assert.match(modalSrc, /VLLM_API_KEY/, 'modal/serve_qwen.py must enforce VLLM_API_KEY fail-closed');
 
   // 3. tools/call -> browser_status
   const st = await rpc({ id: 3, method: 'tools/call', params: { name: 'browser_status', arguments: {} } });
