@@ -6,7 +6,7 @@
 
 > **4NDR0MEDA Research** builds minimal, zero-bloat systems and AI tooling grounded in the **4ndr0neering** doctrine: smallest possible dependency surface, fail-closed security boundaries, and air-gapped, receipt-backed verification out of the box. Interactive surfaces conform to the **3lectric6lass** specification.
 
-Zero-dependency **Arch Linux + Thorium + Hyprland** browser-hands bridge with a **3lectric6lass v1.2** extension HUD.
+Zero-dependency **Arch Linux + Thorium + Hyprland** browser-hands bridge with a **3lectric6lass v1.3** extension HUD.
 
 - **Zero `node_modules`, zero bundler, zero build step.**
 - **Mode 1 — Direct Gemini Relay (No Bridge / No CLI Required):** Open the Side Panel, click **COPY DOM**, paste to Gemini, paste the returned JSON packet into `04 // MODE 1 RELAY`, and click **RUN RELAY PACKET** (auto-clears input and auto-copies the settled next DOM to your clipboard).

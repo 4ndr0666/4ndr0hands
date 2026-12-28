@@ -1,4 +1,4 @@
-// test/ui-parity.test.mjs — 3lectric6lass v1.1 Automated First-Pass Parity Gate (Gates 1-4)
+// test/ui-parity.test.mjs — 3lectric6lass v1.3 Automated First-Pass Parity Gate (Gates 1-4)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
@@ -11,17 +11,23 @@ const contentJs = fs.readFileSync(new URL('../extension/content.js', import.meta
 
 // Unified Side Panel Architecture Gate
 assert.equal(manifest.side_panel?.default_path, 'sidepanel.html', 'manifest must bind side_panel.default_path');
+assert.match(manifest.description || '', /3lectric6lass v1\.3/, 'manifest description must declare 3lectric6lass v1.3');
 assert.equal(manifest.action?.default_popup, undefined, 'manifest must retire default_popup for unified Side Panel');
 assert.match(bgJs, /setPanelBehavior(?:\?\.)?\s*\(\s*\{\s*openPanelOnActionClick:\s*true\s*\}\s*\)/, 'background must open Side Panel on action click');
 
 // Gate 1: Canonical .chamfer-box two-layer engine; zero border + clip-path shortcuts
 assert.match(css, /\.chamfer-box::before,\s*\.chamfer-box::after/);
 assert.doesNotMatch(css, /border:\s*[^0][^;]*;[^}]*clip-path:/s);
-assert.match(css, /\.chassis\s*\{[^}]*--c:\s*14px;/s, 'chassis must use 14px chamfer per 3LG v1.1');
-assert.match(css, /\.header-plate\s*\{[^}]*--c:\s*10px;/s, 'header-plate must use 10px chamfer per 3LG v1.1');
+assert.match(css, /\.chassis\s*\{[^}]*--c:\s*14px;/s, 'chassis must use 14px chamfer per 3lectric6lass v1.3');
+assert.match(css, /\.header-plate\s*\{[^}]*--c:\s*10px;/s, 'header-plate must use 10px chamfer per 3lectric6lass v1.3');
 
 // Gate 2: Inline feTurbulence brushed-grain on root plate, .chamfer-box, and HUD; 4 corner rivets; outer perimeter traces
 assert.match(css, /--brushed-grain:.*feTurbulence/);
+assert.match(css, /--brushed-grain:.*width='640' height='256'.*stitchTiles='stitch'/, 'brushed grain must use 640x256 tile with stitchTiles=stitch per 3lectric6lass v1.3');
+assert.match(css, /--brushed-grain:.*0 0 0 0 0\.80\s+0 0 0 0 0\.87\s+0 0 0 0 0\.91\s+0 0 0 0\.13 0/, 'brushed grain matrix must lock 0.80/0.87/0.91 @ 0.13 per 3lectric6lass v1.3');
+assert.match(css, /--frame:.*#627885/i, 'chassis frame must include #627885 bevel highlight per 3lectric6lass v1.3');
+assert.match(css, /--frame:.*#5c717d/i, 'plate frame must include #5c717d bevel highlight per 3lectric6lass v1.3');
+assert.match(css, /inset 0 1px 0 rgba\(214,\s*224,\s*227,\s*0\.11\)/, 'plate must include inset 0 1px 0 rgba(214, 224, 227, 0.11) highlight per 3lectric6lass v1.3');
 assert.match(css, /--plate:\s*var\(--brushed-grain\),/, '.chamfer-box --plate must layer --brushed-grain');
 assert.match(contentJs, /feTurbulence/, 'on-page HUD must include brushed-metal feTurbulence grain');
 for (const pos of ['tl', 'tr', 'bl', 'br']) {
