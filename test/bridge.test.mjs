@@ -111,7 +111,12 @@ try {
         }))));
       } else if (msg.cmd === 'run') {
         good.sock.write(wsClientEncode(0x1, Buffer.from(JSON.stringify({
-          id: msg.id, ok: true, executed: msg.payload,
+          id: msg.id,
+          ok: true,
+          executed: msg.payload,
+          dom_hash: 'cafebabe',
+          url: 'https://app.local/next',
+          after_dom: { ok: true, url: 'https://app.local/next', dom_hash: 'cafebabe', count: 1, elements: [{ index: 1, tag: 'a', text: 'Done' }] },
         }))));
       }
     }
@@ -138,6 +143,21 @@ try {
   const runJson = JSON.parse(runOut);
   assert.equal(runJson.ok, true);
   assert.deepEqual(runJson.executed, [{ op: 'click', index: 1 }]);
+  assert.equal(runJson.after_dom?.dom_hash, 'cafebabe');
+
+  // 5b. CLI --dump run returns settled after_dom directly for wl-copy piping
+  const dumpRunOut = await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [cliPath, '--dump', 'run', '-'], { env: { ...process.env, XDG_RUNTIME_DIR: dir } });
+    let out = '';
+    child.stdout.on('data', (c) => (out += c.toString('utf8')));
+    child.on('error', reject);
+    child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error('exit ' + code + ' ' + out))));
+    child.stdin.end(JSON.stringify([{ op: 'click', index: 1 }]));
+  });
+  const dumpRunJson = JSON.parse(dumpRunOut);
+  assert.equal(dumpRunJson.ok, true);
+  assert.equal(dumpRunJson.dom_hash, 'cafebabe');
+  assert.equal(dumpRunJson.url, 'https://app.local/next');
 
   // 6. Resource exhaustion regression: oversized Unix socket request fails closed
   const tooLargeResp = await new Promise((resolve, reject) => {
@@ -157,7 +177,7 @@ try {
   assert.doesNotMatch(bridgeSrc, /Math\.min\(Math\.max\(Number\(req\.timeoutMs\)/);
 
   good.sock.destroy();
-  console.log('ALL_TESTS_PASSED: perms=0600, cswsh=403, wrong_ext=403, auth=ok, dump=ok, run=ok, resource_bounds=ok');
+  console.log('ALL_TESTS_PASSED: perms=0600, cswsh=403, wrong_ext=403, auth=ok, dump=ok, run=ok, dump_run=ok, resource_bounds=ok');
 } finally {
   bridge.kill('SIGTERM');
   await new Promise((r) => bridge.once('exit', r));

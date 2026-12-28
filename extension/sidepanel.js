@@ -209,7 +209,18 @@ document.getElementById('runRelay').addEventListener('click', async () => {
   }
   const res = await chrome.runtime.sendMessage({ type: '4ndr0hands_sidepanel_run', payload: packet });
   if (res?.ok) {
-    appendLog(`Relay executed ${res.executed?.length || 0} op(s).`, 'ok');
+    relayJson.value = '';
+    const opCount = res.executed?.length || 0;
+    if (res.after_dom?.ok) {
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(res.after_dom));
+        appendLog(`Relay OK (${opCount} op) -> copied next DOM (${res.after_dom.count} nodes, hash ${res.after_dom.dom_hash})`, 'ok');
+      } catch {
+        appendLog(`Relay OK (${opCount} op) -> settled hash ${res.after_dom.dom_hash} (click COPY DOM if unfocused)`, 'ok');
+      }
+    } else {
+      appendLog(`Relay executed ${opCount} op(s).`, 'ok');
+    }
   } else {
     appendLog(`Relay error: ${res?.error || 'unknown'}`, 'err');
   }

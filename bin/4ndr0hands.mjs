@@ -11,6 +11,7 @@ const SOCK_PATH = process.env.ANDR0HANDS_SOCK || path.join(RUNTIME_DIR, '4ndr0ha
 const args = process.argv.slice(2);
 let timeoutMs = null;
 let maxSteps = null;
+let dumpOnly = false;
 const positional = [];
 
 for (let i = 0; i < args.length; i++) {
@@ -18,8 +19,10 @@ for (let i = 0; i < args.length; i++) {
     timeoutMs = Number(args[++i]);
   } else if (args[i] === '--max-steps' && args[i + 1]) {
     maxSteps = Number(args[++i]);
+  } else if (args[i] === '--dump') {
+    dumpOnly = true;
   } else if (args[i] === '-h' || args[i] === '--help') {
-    console.log('Usage: 4ndr0hands [--timeout ms] [--max-steps N] <ping|status|dump|run <file|->|ask <prompt>|stop>');
+    console.log('Usage: 4ndr0hands [--timeout ms] [--max-steps N] [--dump] <ping|status|dump|run <file|->|ask <prompt>|stop>');
     process.exit(0);
   } else {
     positional.push(args[i]);
@@ -82,11 +85,16 @@ client.on('data', (chunk) => {
   clearTimeout(hardTimer);
   const line = data.slice(0, nl);
   client.end();
-  console.log(line);
   try {
     const parsed = JSON.parse(line);
+    if (dumpOnly && cmd === 'run' && parsed.ok && parsed.after_dom) {
+      console.log(JSON.stringify(parsed.after_dom));
+    } else {
+      console.log(line);
+    }
     process.exit(parsed.ok ? 0 : 1);
   } catch {
+    console.log(line);
     process.exit(1);
   }
 });

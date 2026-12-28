@@ -9,7 +9,7 @@ import readline from 'node:readline';
 const RUNTIME_DIR = process.env.XDG_RUNTIME_DIR || `/tmp/4ndr0hands-${process.getuid?.() ?? 'user'}`;
 const SOCK_PATH = process.env.ANDR0HANDS_SOCK || path.join(RUNTIME_DIR, '4ndr0hands.sock');
 const PROTOCOL_VERSION = '2024-11-05';
-const SERVER_INFO = { name: '4ndr0hands', version: '1.5.6' };
+const SERVER_INFO = { name: '4ndr0hands', version: '1.5.7' };
 
 const TOOLS = [
   {
@@ -40,7 +40,7 @@ const TOOLS = [
   },
   {
     name: 'browser_run',
-    description: 'Execute a deterministic 4ndr0hands JSON action packet on the active Thorium tab.',
+    description: 'Execute a deterministic 4ndr0hands JSON action packet on the active Thorium tab (returns settled after_dom snapshot).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -48,7 +48,7 @@ const TOOLS = [
         require_approval: { type: 'boolean', description: 'Require in-page 3lectric6lass approval gate (default true).' },
         ops: {
           type: 'array',
-          description: 'Ordered list of validated ops (click, input, select, press_key, scroll, wait, done).',
+          description: 'Ordered list of validated ops (click, input, select, press_key, scroll, wait, open_tab, switch_tab, done).',
           items: { type: 'object' },
         },
       },

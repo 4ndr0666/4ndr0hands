@@ -7,9 +7,11 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const SELECTOR = [
     'a[href]', 'button', 'input', 'textarea', 'select',
+    '[type="submit"]',
     '[role="button"]', '[role="link"]', '[role="textbox"]',
     '[role="checkbox"]', '[role="radio"]', '[role="combobox"]',
-    '[contenteditable="true"]'
+    '[contenteditable="true"]',
+    '[data-testid*="publish" i]', '[data-testid*="submit" i]'
   ].join(',');
 
   let indexMap = new Map();
@@ -32,6 +34,27 @@
     return rect.width > 0 && rect.height > 0;
   }
 
+  function resolveAccessibleLabel(el) {
+    const direct = el.getAttribute('aria-label');
+    if (direct && direct.trim()) return direct.trim();
+    const labelledBy = el.getAttribute('aria-labelledby');
+    if (labelledBy) {
+      const parts = labelledBy
+        .trim()
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent?.trim() || '')
+        .filter(Boolean);
+      if (parts.length) return parts.join(' ');
+    }
+    const title = el.getAttribute('title');
+    if (title && title.trim()) return title.trim();
+    const tooltip = el.getAttribute('data-tooltip') || el.getAttribute('data-original-title');
+    if (tooltip && tooltip.trim()) return tooltip.trim();
+    const svgTitle = el.querySelector?.('svg title')?.textContent;
+    if (svgTitle && svgTitle.trim()) return svgTitle.trim();
+    return '';
+  }
+
   function dumpDom() {
     indexMap = new Map();
     metaMap = new Map();
@@ -50,7 +73,7 @@
         name: el.getAttribute('name'),
         id: el.id,
         autocomplete: el.getAttribute('autocomplete'),
-        ariaLabel: el.getAttribute('aria-label'),
+        ariaLabel: resolveAccessibleLabel(el),
         placeholder: el.getAttribute('placeholder'),
         contentEditable: el.isContentEditable === true,
         href: el.tagName === 'A' ? el.getAttribute('href') : '',
@@ -490,7 +513,7 @@
       if (needsGate) {
         const label = step.op === 'press_key'
           ? `press_key ${step.key}`
-          : `${step.op} #${step.index ?? step.selector} (${(el.innerText || el.getAttribute?.('aria-label') || el.tagName).slice(0, 32)})`;
+          : `${step.op} #${step.index ?? step.selector} (${(el.innerText || resolveAccessibleLabel(el) || el.tagName).slice(0, 32)})`;
         const choice = await promptApproval(el, label, v.allow_task_option && !isSensitiveTarget);
         if (choice === 'cancel') return { ok: false, error: 'user_cancelled', step, executed };
         if (choice === 'allow_task') taskApproved = true;

@@ -220,6 +220,109 @@ async function dumpWithRetry(tabId, signal) {
   throw new Error(String(lastErr || 'dump_failed'));
 }
 
+function isNavigationDisconnectError(err) {
+  const msg = String(err?.message || err || '');
+  return /message channel closed|Receiving end does not exist|back\/forward cache|Frame with ID/i.test(msg);
+}
+
+async function settleAndDumpTab(tabId) {
+  await sleepAbortable(250, null);
+  const settled = await waitForTabComplete(tabId, null);
+  if (!settled?.url || !/^https?:\/\//i.test(settled.url) || !isOriginAllowed(settled.url)) {
+    return null;
+  }
+  try {
+    return await dumpWithRetry(tabId, null);
+  } catch {
+    return null;
+  }
+}
+
+async function runRelayPacket(tab, payload) {
+  const validated = Core.validatePacket(payload);
+  if (!validated.ok) return { ok: false, error: validated.error };
+
+  const ops = validated.ops;
+  let targetTabId = tab.id;
+  const windowId = tab.windowId;
+
+  if (ops.length === 1 && ops[0]?.op === 'open_tab') {
+    const targetUrl = ops[0].url;
+    if (!isOriginAllowed(targetUrl)) {
+      return { ok: false, error: 'origin_not_allowlisted', url: targetUrl };
+    }
+    const created = await chrome.tabs.create({ url: targetUrl, windowId, active: true });
+    targetTabId = created.id;
+    const afterDom = await settleAndDumpTab(targetTabId);
+    return {
+      ok: true,
+      executed: [ops[0]],
+      navigated: true,
+      dom_hash: afterDom?.dom_hash || null,
+      url: afterDom?.url || targetUrl,
+      ...(afterDom ? { after_dom: afterDom } : {}),
+    };
+  }
+
+  if (ops.length === 1 && ops[0]?.op === 'switch_tab') {
+    const nextTabId = ops[0].tabId;
+    const nextTab = await chrome.tabs.get(nextTabId);
+    if (!nextTab?.url || !/^https?:\/\//i.test(nextTab.url) || !isOriginAllowed(nextTab.url)) {
+      return { ok: false, error: 'target_tab_not_allowed' };
+    }
+    await chrome.tabs.update(nextTabId, { active: true });
+    targetTabId = nextTabId;
+    const afterDom = await settleAndDumpTab(targetTabId);
+    return {
+      ok: true,
+      executed: [ops[0]],
+      navigated: true,
+      dom_hash: afterDom?.dom_hash || null,
+      url: afterDom?.url || nextTab.url,
+      ...(afterDom ? { after_dom: afterDom } : {}),
+    };
+  }
+
+  let spawnedTabId = null;
+  const onTabCreated = (newTab) => {
+    if (newTab?.id && newTab.openerTabId === targetTabId) {
+      spawnedTabId = newTab.id;
+    }
+  };
+  chrome.tabs.onCreated.addListener(onTabCreated);
+
+  let execRes;
+  let navigated = false;
+  try {
+    execRes = await sendToTab(targetTabId, {
+      source: '4ndr0hands',
+      cmd: 'run',
+      payload,
+    });
+  } catch (err) {
+    if (!isNavigationDisconnectError(err)) throw err;
+    navigated = true;
+    execRes = { ok: true, executed: ops, navigated: true };
+  } finally {
+    chrome.tabs.onCreated.removeListener(onTabCreated);
+  }
+
+  if (!execRes?.ok) return execRes;
+
+  if (spawnedTabId && spawnedTabId !== targetTabId) {
+    targetTabId = spawnedTabId;
+    navigated = true;
+    await chrome.tabs.update(targetTabId, { active: true }).catch(() => {});
+  }
+
+  const afterDom = await settleAndDumpTab(targetTabId);
+  return {
+    ...execRes,
+    ...(navigated ? { navigated: true } : {}),
+    ...(afterDom ? { dom_hash: afterDom.dom_hash, url: afterDom.url, after_dom: afterDom } : {}),
+  };
+}
+
 async function runAskLoop(initialTab, payload) {
   const prompt = String(payload?.prompt || '').trim();
   if (!prompt) return { ok: false, error: 'missing_prompt' };
@@ -428,6 +531,10 @@ async function handleRpc(msg) {
 
   if (msg.cmd === 'ask') {
     return await runAskLoop(tab, msg.payload);
+  }
+
+  if (msg.cmd === 'run') {
+    return await runRelayPacket(tab, msg.payload);
   }
 
   return await sendToTab(tab.id, {
