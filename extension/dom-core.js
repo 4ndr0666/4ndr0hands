@@ -150,6 +150,7 @@
     if (ops.length > 25) {
       return { ok: false, error: 'packet_exceeds_max_ops_25' };
     }
+    const normalizedOps = [];
     for (let i = 0; i < ops.length; i++) {
       const step = ops[i];
       if (!step || typeof step !== 'object' || !ALLOWED_OPS.has(step.op)) {
@@ -162,12 +163,15 @@
       if (step.op === 'input' && typeof step.value !== 'string') {
         return { ok: false, error: `missing_input_value_at_${i}` };
       }
+      let normalizedStep = step;
       if (step.op === 'press_key') {
         const normKey = normalizeKey(step.key);
         if (!normKey) {
           return { ok: false, error: `invalid_key_at_${i} (${String(step.key ?? '').slice(0, 24)})` };
         }
-        step.key = normKey;
+        if (step.key !== normKey) {
+          normalizedStep = { ...step, key: normKey };
+        }
       }
       if (step.op === 'wait' && (typeof step.ms !== 'number' || step.ms < 0 || step.ms > 10000)) {
         return { ok: false, error: `invalid_wait_ms_at_${i}` };
@@ -181,10 +185,11 @@
       if (step.op === 'done' && step.summary !== undefined && typeof step.summary !== 'string') {
         return { ok: false, error: `invalid_done_summary_at_${i}` };
       }
+      normalizedOps.push(normalizedStep);
     }
     return {
       ok: true,
-      ops,
+      ops: normalizedOps,
       expected_dom_hash: typeof packet?.expected_dom_hash === 'string' ? packet.expected_dom_hash : null,
       require_approval: packet?.require_approval !== false,
       allow_task_option: packet?.allow_task_option === true,

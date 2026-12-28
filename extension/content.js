@@ -468,17 +468,19 @@
         bubbles: true,
         cancelable: true,
       };
-      target.dispatchEvent(new KeyboardEvent('keydown', modOpts));
-      if (typeof target.select === 'function') {
-        target.select();
-      } else if (target.isContentEditable) {
-        try {
-          const sel = window.getSelection();
-          const range = document.createRange();
-          range.selectNodeContents(target);
-          sel?.removeAllRanges();
-          sel?.addRange(range);
-        } catch {}
+      const notCancelled = target.dispatchEvent(new KeyboardEvent('keydown', modOpts));
+      if (notCancelled) {
+        if (typeof target.select === 'function') {
+          target.select();
+        } else if (target.isContentEditable) {
+          try {
+            const sel = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(target);
+            sel?.removeAllRanges();
+            sel?.addRange(range);
+          } catch {}
+        }
       }
       target.dispatchEvent(new KeyboardEvent('keyup', modOpts));
       return;
@@ -487,11 +489,11 @@
     const key = rawKey === 'Space' ? ' ' : rawKey;
     const code = rawKey === 'Space' || rawKey === ' ' ? 'Space' : rawKey;
     const opts = { key, code, bubbles: true, cancelable: true };
-    target.dispatchEvent(new KeyboardEvent('keydown', opts));
-    if (key === 'Enter' || key === ' ') {
+    const notCancelled = target.dispatchEvent(new KeyboardEvent('keydown', opts));
+    if (notCancelled && (key === 'Enter' || key === ' ')) {
       target.dispatchEvent(new KeyboardEvent('keypress', opts));
     }
-    if ((key === 'Backspace' || key === 'Delete') && target.isContentEditable) {
+    if (notCancelled && (key === 'Backspace' || key === 'Delete') && target.isContentEditable) {
       try {
         const sel = window.getSelection();
         if (sel && !sel.isCollapsed) document.execCommand('delete', false);

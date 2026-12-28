@@ -383,13 +383,13 @@ async function runAskLoop(initialTab, payload) {
         log: hudLog,
       });
       const plan = await planStepWithLlm(prompt, domDump, tabsSummary, history, step, maxSteps, signal);
-      const ops = Array.isArray(plan) ? plan : plan?.ops;
+      const rawOps = Array.isArray(plan) ? plan : plan?.ops;
       const thought = typeof plan?.thought === 'string' ? plan.thought.slice(0, 160) : '';
 
-      const validated = Core.validatePacket({ ops });
+      const validated = Core.validatePacket({ ops: rawOps });
       if (!validated.ok) {
         consecutiveInvalid++;
-        history.push({ step, thought, ops, ok: false, error: validated.error });
+        history.push({ step, thought, ops: rawOps, ok: false, error: validated.error });
         hudLog.push(`Step ${step}: ${validated.error}`);
         if (consecutiveInvalid >= 3 || step === maxSteps) {
           await setHud(tabId, { state: 'error', phase: 'ERROR', step, maxSteps, detail: validated.error, log: hudLog });
@@ -399,6 +399,7 @@ async function runAskLoop(initialTab, payload) {
         continue;
       }
       consecutiveInvalid = 0;
+      const ops = validated.ops;
 
       if (ops[0]?.op === 'done') {
         const summary = ops[0].summary || thought || 'Task completed.';

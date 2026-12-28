@@ -72,6 +72,18 @@ const comboKeyRes = Core.validatePacket([
 assert.equal(comboKeyRes.ok, true);
 assert.equal(comboKeyRes.ops[0].key, 'Control+a');
 assert.equal(comboKeyRes.ops[1].key, 'Delete');
+const frozenStep = Object.freeze({ op: 'press_key', index: 1, key: 'Cmd+A' });
+const frozenRes = Core.validatePacket(Object.freeze([
+  frozenStep,
+  Object.freeze({ op: 'press_key', index: 1, key: 'Del' }),
+  Object.freeze({ op: 'press_key', index: 1, key: 'Esc' }),
+  Object.freeze({ op: 'press_key', index: 1, key: 'Home' }),
+  Object.freeze({ op: 'press_key', index: 1, key: 'End' }),
+]));
+assert.equal(frozenRes.ok, true);
+assert.equal(frozenStep.key, 'Cmd+A');
+assert.deepEqual(frozenRes.ops.map((o) => o.key), ['Meta+a', 'Delete', 'Escape', 'Home', 'End']);
+assert.equal(Core.validatePacket([{ op: 'press_key', key: 'F1' }]).ok, false);
 assert.equal(Core.validatePacket([{ op: 'open_tab', url: 'javascript:alert(1)' }]).ok, false);
 assert.equal(Core.validatePacket([{ op: 'open_tab', url: 'chrome://settings' }]).ok, false);
 assert.equal(Core.validatePacket([{ op: 'switch_tab', tabId: -1 }]).ok, false);
