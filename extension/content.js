@@ -432,7 +432,11 @@
           range.selectNodeContents(el);
           sel?.removeAllRanges();
           sel?.addRange(range);
-          document.execCommand('insertText', false, next);
+          if (next === '') {
+            document.execCommand('delete', false);
+          } else {
+            document.execCommand('insertText', false, next);
+          }
         } catch {}
       }
       el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -454,12 +458,44 @@
   function dispatchKey(el, rawKey) {
     const target = el || document.activeElement || document.body;
     target?.focus?.({ preventScroll: true });
+
+    if (rawKey === 'Control+a' || rawKey === 'Meta+a') {
+      const modOpts = {
+        key: 'a',
+        code: 'KeyA',
+        ctrlKey: rawKey === 'Control+a',
+        metaKey: rawKey === 'Meta+a',
+        bubbles: true,
+        cancelable: true,
+      };
+      target.dispatchEvent(new KeyboardEvent('keydown', modOpts));
+      if (typeof target.select === 'function') {
+        target.select();
+      } else if (target.isContentEditable) {
+        try {
+          const sel = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(target);
+          sel?.removeAllRanges();
+          sel?.addRange(range);
+        } catch {}
+      }
+      target.dispatchEvent(new KeyboardEvent('keyup', modOpts));
+      return;
+    }
+
     const key = rawKey === 'Space' ? ' ' : rawKey;
     const code = rawKey === 'Space' || rawKey === ' ' ? 'Space' : rawKey;
     const opts = { key, code, bubbles: true, cancelable: true };
     target.dispatchEvent(new KeyboardEvent('keydown', opts));
     if (key === 'Enter' || key === ' ') {
       target.dispatchEvent(new KeyboardEvent('keypress', opts));
+    }
+    if ((key === 'Backspace' || key === 'Delete') && target.isContentEditable) {
+      try {
+        const sel = window.getSelection();
+        if (sel && !sel.isCollapsed) document.execCommand('delete', false);
+      } catch {}
     }
     target.dispatchEvent(new KeyboardEvent('keyup', opts));
   }

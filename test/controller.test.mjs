@@ -62,7 +62,16 @@ assert.equal(Core.validatePacket({}).ok, false);
 assert.equal(Core.validatePacket([{ op: 'eval', code: 'alert(1)' }]).ok, false);
 assert.equal(Core.validatePacket([{ op: 'click' }]).ok, false);
 assert.equal(Core.validatePacket([{ op: 'wait', ms: 99999 }]).ok, false);
-assert.equal(Core.validatePacket([{ op: 'press_key', key: 'F12' }]).ok, false);
+const badKeyRes = Core.validatePacket([{ op: 'press_key', key: 'F12' }]);
+assert.equal(badKeyRes.ok, false);
+assert.match(badKeyRes.error, /invalid_key_at_0.*F12/);
+const comboKeyRes = Core.validatePacket([
+  { op: 'press_key', index: 1, key: 'Ctrl+A' },
+  { op: 'press_key', index: 1, key: 'Delete' },
+]);
+assert.equal(comboKeyRes.ok, true);
+assert.equal(comboKeyRes.ops[0].key, 'Control+a');
+assert.equal(comboKeyRes.ops[1].key, 'Delete');
 assert.equal(Core.validatePacket([{ op: 'open_tab', url: 'javascript:alert(1)' }]).ok, false);
 assert.equal(Core.validatePacket([{ op: 'open_tab', url: 'chrome://settings' }]).ok, false);
 assert.equal(Core.validatePacket([{ op: 'switch_tab', tabId: -1 }]).ok, false);

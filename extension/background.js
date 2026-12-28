@@ -132,9 +132,9 @@ async function planStepWithLlm(prompt, domDump, tabsSummary, history, step, maxS
     '{"thought":"brief reason","ops":[...]}',
     'Allowed ops:',
     '{"op":"click","index":N}',
-    '{"op":"input","index":N,"value":"text"}',
+    '{"op":"input","index":N,"value":"text"} (clears/replaces existing text by default; pass "value":"" to clear only)',
     '{"op":"select","index":N,"value":"option"}',
-    '{"op":"press_key","index":N,"key":"Enter|Tab|Space|Escape|ArrowDown|ArrowUp|Backspace"}',
+    '{"op":"press_key","index":N,"key":"Enter|Tab|Space|Escape|ArrowDown|ArrowUp|ArrowLeft|ArrowRight|Backspace|Delete|Home|End|Control+a"}',
     '{"op":"scroll","dy":500}',
     '{"op":"wait","ms":500}',
     '{"op":"open_tab","url":"https://..."}',
@@ -344,6 +344,7 @@ async function runAskLoop(initialTab, payload) {
   let tabId = initialTab.id;
   const windowId = initialTab.windowId;
   let finalHudSent = false;
+  let consecutiveInvalid = 0;
 
   try {
     for (let step = 1; step <= maxSteps; step++) {
@@ -387,10 +388,17 @@ async function runAskLoop(initialTab, payload) {
 
       const validated = Core.validatePacket({ ops });
       if (!validated.ok) {
-        await setHud(tabId, { state: 'error', phase: 'ERROR', step, maxSteps, detail: validated.error, log: hudLog });
-        finalHudSent = true;
-        return { ok: false, error: validated.error, steps: history };
+        consecutiveInvalid++;
+        history.push({ step, thought, ops, ok: false, error: validated.error });
+        hudLog.push(`Step ${step}: ${validated.error}`);
+        if (consecutiveInvalid >= 3 || step === maxSteps) {
+          await setHud(tabId, { state: 'error', phase: 'ERROR', step, maxSteps, detail: validated.error, log: hudLog });
+          finalHudSent = true;
+          return { ok: false, error: validated.error, steps: history };
+        }
+        continue;
       }
+      consecutiveInvalid = 0;
 
       if (ops[0]?.op === 'done') {
         const summary = ops[0].summary || thought || 'Task completed.';

@@ -11,10 +11,39 @@
   const ALLOWED_OPS = new Set([
     'click', 'input', 'select', 'press_key', 'scroll', 'wait', 'open_tab', 'switch_tab', 'done',
   ]);
-  const ALLOWED_KEYS = new Set([
-    'Enter', 'Tab', 'Escape', 'Space', ' ',
-    'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Backspace',
+  const KEY_ALIASES = new Map([
+    ['enter', 'Enter'],
+    ['return', 'Enter'],
+    ['tab', 'Tab'],
+    ['escape', 'Escape'],
+    ['esc', 'Escape'],
+    ['space', 'Space'],
+    [' ', 'Space'],
+    ['arrowdown', 'ArrowDown'],
+    ['down', 'ArrowDown'],
+    ['arrowup', 'ArrowUp'],
+    ['up', 'ArrowUp'],
+    ['arrowleft', 'ArrowLeft'],
+    ['left', 'ArrowLeft'],
+    ['arrowright', 'ArrowRight'],
+    ['right', 'ArrowRight'],
+    ['backspace', 'Backspace'],
+    ['delete', 'Delete'],
+    ['del', 'Delete'],
+    ['home', 'Home'],
+    ['end', 'End'],
+    ['control+a', 'Control+a'],
+    ['ctrl+a', 'Control+a'],
+    ['meta+a', 'Meta+a'],
+    ['cmd+a', 'Meta+a'],
   ]);
+
+  function normalizeKey(raw) {
+    if (typeof raw !== 'string') return null;
+    if (raw === ' ') return 'Space';
+    const compact = raw.trim().replace(/\s+/g, '').toLowerCase();
+    return KEY_ALIASES.get(compact) || null;
+  }
 
   function fnv1aHex(str) {
     let h = 0x811c9dc5;
@@ -133,8 +162,12 @@
       if (step.op === 'input' && typeof step.value !== 'string') {
         return { ok: false, error: `missing_input_value_at_${i}` };
       }
-      if (step.op === 'press_key' && (typeof step.key !== 'string' || !ALLOWED_KEYS.has(step.key))) {
-        return { ok: false, error: `invalid_key_at_${i}` };
+      if (step.op === 'press_key') {
+        const normKey = normalizeKey(step.key);
+        if (!normKey) {
+          return { ok: false, error: `invalid_key_at_${i} (${String(step.key ?? '').slice(0, 24)})` };
+        }
+        step.key = normKey;
       }
       if (step.op === 'wait' && (typeof step.ms !== 'number' || step.ms < 0 || step.ms > 10000)) {
         return { ok: false, error: `invalid_wait_ms_at_${i}` };
