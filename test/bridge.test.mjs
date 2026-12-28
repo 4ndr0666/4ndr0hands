@@ -95,12 +95,16 @@ try {
 
   // Minimal frame reader for mock extension
   let frameBuf = Buffer.alloc(0);
+  const recordedRuns = [];
+  let runSeq = 0;
+  let failAtRunSeq = null;
   good.sock.on('data', (chunk) => {
     frameBuf = Buffer.concat([frameBuf, chunk]);
     while (frameBuf.length >= 2) {
       let len = frameBuf[1] & 0x7f;
       let off = 2;
       if (len === 126) { if (frameBuf.length < 4) return; len = frameBuf.readUInt16BE(2); off = 4; }
+      else if (len === 127) { if (frameBuf.length < 10) return; len = Number(frameBuf.readBigUInt64BE(2)); off = 10; }
       if (frameBuf.length < off + len) return;
       const msg = JSON.parse(frameBuf.subarray(off, off + len).toString('utf8'));
       frameBuf = frameBuf.subarray(off + len);
@@ -110,13 +114,23 @@ try {
           id: msg.id, ok: true, url: 'https://app.local', dom_hash: 'deadbeef', elements: [{ index: 1, tag: 'button', text: 'Submit' }],
         }))));
       } else if (msg.cmd === 'run') {
+        const curSeq = runSeq++;
+        recordedRuns.push(msg.payload);
+        if (failAtRunSeq === curSeq) {
+          good.sock.write(wsClientEncode(0x1, Buffer.from(JSON.stringify({
+            id: msg.id, ok: false, error: 'dom_hash_mismatch', expected: msg.payload?.expected_dom_hash, actual: 'drifted00',
+          }))));
+          continue;
+        }
+        const opsArr = Array.isArray(msg.payload) ? msg.payload : (msg.payload?.ops || []);
+        const nextHash = curSeq >= 2 ? `hash-${curSeq}` : 'cafebabe';
         good.sock.write(wsClientEncode(0x1, Buffer.from(JSON.stringify({
           id: msg.id,
           ok: true,
-          executed: msg.payload,
-          dom_hash: 'cafebabe',
+          executed: opsArr,
+          dom_hash: nextHash,
           url: 'https://app.local/next',
-          after_dom: { ok: true, url: 'https://app.local/next', dom_hash: 'cafebabe', count: 1, elements: [{ index: 1, tag: 'a', text: 'Done' }] },
+          after_dom: { ok: true, url: 'https://app.local/next', dom_hash: nextHash, count: 1, elements: [{ index: 1, tag: 'a', text: 'Done' }] },
         }))));
       }
     }
@@ -158,6 +172,70 @@ try {
   assert.equal(dumpRunJson.ok, true);
   assert.equal(dumpRunJson.dom_hash, 'cafebabe');
   assert.equal(dumpRunJson.url, 'https://app.local/next');
+
+  // 5c. 60-op form-fill packet runs cleanly in 1 atomic pass without manual chunking
+  const ops60 = [
+    ...Array.from({ length: 59 }, (_v, i) => ({ op: 'input', index: i + 1, value: `val-${i}` })),
+    { op: 'done', summary: 'Filled 59 fields' },
+  ];
+  recordedRuns.length = 0;
+  const run60Out = await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [cliPath, 'run', '-'], { env: { ...process.env, XDG_RUNTIME_DIR: dir } });
+    let out = '';
+    child.stdout.on('data', (c) => (out += c.toString('utf8')));
+    child.on('error', reject);
+    child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error('exit ' + code + ' ' + out))));
+    child.stdin.end(JSON.stringify({ expected_dom_hash: 'deadbeef', ops: ops60 }));
+  });
+  const run60Json = JSON.parse(run60Out);
+  assert.equal(run60Json.ok, true);
+  assert.equal(recordedRuns.length, 1);
+  assert.equal(recordedRuns[0].ops.length, 60);
+
+  // 5d. --max-ops 25 auto-chunks 60 ops into 3 sub-packets (25 + 25 + 10) with hash chaining and done only on last chunk
+  recordedRuns.length = 0;
+  runSeq = 2;
+  const chunkOut = await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [cliPath, '--max-ops', '25', 'run', '-'], { env: { ...process.env, XDG_RUNTIME_DIR: dir } });
+    let out = '';
+    child.stdout.on('data', (c) => (out += c.toString('utf8')));
+    child.on('error', reject);
+    child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error('exit ' + code + ' ' + out))));
+    child.stdin.end(JSON.stringify({ expected_dom_hash: 'deadbeef', ops: ops60 }));
+  });
+  const chunkJson = JSON.parse(chunkOut);
+  assert.equal(chunkJson.ok, true);
+  assert.equal(chunkJson.chunks, 3);
+  assert.equal(chunkJson.executed.length, 60);
+  assert.equal(recordedRuns.length, 3);
+  assert.deepEqual(recordedRuns.map((r) => r.ops.length), [25, 25, 10]);
+  assert.equal(recordedRuns[0].ops.some((o) => o.op === 'done'), false);
+  assert.equal(recordedRuns[1].ops.some((o) => o.op === 'done'), false);
+  assert.equal(recordedRuns[2].ops[9].op, 'done');
+  assert.equal(recordedRuns[0].expected_dom_hash, 'deadbeef');
+  assert.equal(recordedRuns[1].expected_dom_hash, 'hash-2');
+  assert.equal(recordedRuns[2].expected_dom_hash, 'hash-3');
+
+  // 5e. Loud failure on chunk 1 dom_hash_mismatch stops before chunk 2
+  recordedRuns.length = 0;
+  runSeq = 10;
+  failAtRunSeq = 11;
+  const failRes = await new Promise((resolve) => {
+    const child = spawn(process.execPath, [cliPath, '--max-ops', '25', 'run', '-'], { env: { ...process.env, XDG_RUNTIME_DIR: dir } });
+    let out = '';
+    child.stdout.on('data', (c) => (out += c.toString('utf8')));
+    child.on('close', (code) => resolve({ code, out }));
+    child.stdin.end(JSON.stringify({ expected_dom_hash: 'deadbeef', ops: ops60 }));
+  });
+  failAtRunSeq = null;
+  assert.equal(failRes.code, 1);
+  const failJson = JSON.parse(failRes.out);
+  assert.equal(failJson.ok, false);
+  assert.equal(failJson.chunk_index, 1);
+  assert.equal(failJson.total_chunks, 3);
+  assert.equal(failJson.error, 'dom_hash_mismatch');
+  assert.equal(failJson.executed.length, 25);
+  assert.equal(recordedRuns.length, 2, 'chunk 2 must never execute after chunk 1 failure');
 
   // 6. Resource exhaustion regression: oversized Unix socket request fails closed
   const tooLargeResp = await new Promise((resolve, reject) => {

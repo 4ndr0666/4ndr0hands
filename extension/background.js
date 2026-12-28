@@ -244,6 +244,7 @@ async function runRelayPacket(tab, payload) {
   if (!validated.ok) return { ok: false, error: validated.error };
 
   const ops = validated.ops;
+  const beforeUrl = tab.url;
   let targetTabId = tab.id;
   const windowId = tab.windowId;
 
@@ -316,7 +317,22 @@ async function runRelayPacket(tab, payload) {
     await chrome.tabs.update(targetTabId, { active: true }).catch(() => {});
   }
 
-  const afterDom = await settleAndDumpTab(targetTabId);
+  let afterDom = execRes.after_dom || null;
+  const curTab = await chrome.tabs.get(targetTabId).catch(() => null);
+  const spaRouteChanged = Boolean(
+    (afterDom?.url && beforeUrl !== afterDom.url) ||
+    (curTab?.url && beforeUrl !== curTab.url)
+  );
+  if (spaRouteChanged) navigated = true;
+  if (
+    navigated ||
+    !afterDom ||
+    beforeUrl !== afterDom.url ||
+    curTab?.status !== 'complete' ||
+    (curTab?.url && curTab.url !== afterDom.url)
+  ) {
+    afterDom = await settleAndDumpTab(targetTabId);
+  }
   return {
     ...execRes,
     ...(navigated ? { navigated: true } : {}),

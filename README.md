@@ -54,9 +54,16 @@ Zero-dependency **Arch Linux + Thorium + Hyprland** browser-hands bridge with a 
 4ndr0hands status                          # Check bridge + extension connection
 4ndr0hands ping                            # Round-trip ping to Thorium service worker
 4ndr0hands dump | wl-copy                  # Copy redacted dehydrated DOM to Wayland clipboard
-4ndr0hands run packet.json                 # Execute deterministic JSON action packet
+4ndr0hands [--max-ops N] run packet.json   # Execute deterministic JSON action packet (auto-chunks above max-ops)
 4ndr0hands --dump run - | wl-copy          # Run packet from stdin and copy settled next DOM
 4ndr0hands ask "select the latest release" # Plan via Gemini Flash, Ollama, or Modal Qwen
 4ndr0hands stop                            # Abort active run and clear overlay
 npm run verify:all                         # Run syntax checks + bridge/controller/MCP/UI tests
 ```
+
+## What's New in v1.6.0
+
+- **Configurable op cap & transparent auto-chunking:** Raises `MAX_OPS` to `100` (`200` ceiling) while keeping `validatePacket` pure, and auto-chunks larger packets (or `--max-ops N` / `ANDR0HANDS_MAX_OPS` overrides) in CLI and MCP `browser_run` with `after_dom.dom_hash` chaining (`done` preserved only on the final chunk).
+- **Deterministic form labels & untruncated `<select>` options:** Resolves interactive form control labels via `aria-label`/`aria-labelledby` → explicit/wrapping `<label>` → `<fieldset><legend>` / group / preceding question text, and emits full `<select>` `{ value, text }` `options` (up to `80` options, retaining any selected option beyond the cap with `options_total`).
+- **Mid-chunk & SPA mutation settlement:** Tracks a bounded `MutationObserver` settler across mid-chunk and trailing `click`, `select`, and `Enter`/`Space` `press_key` ops before capturing `after_dom.dom_hash`, and checks `beforeUrl !== after_dom.url` in `runRelayPacket` so `history.pushState` SPA route transitions trigger a fresh settled DOM capture.
+- **Expanded pre-dehydration redaction:** Redacts `dob` / `date_of_birth` / `birth_date`, `routing`, and `account_number` (including camelCase IDs and resolved labels) alongside passwords, cards, tokens, PINs, and SSNs while keeping `radio`/`checkbox` choices unredacted.

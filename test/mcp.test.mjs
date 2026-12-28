@@ -10,6 +10,8 @@ const sockPath = path.join(os.tmpdir(), `4ndr0hands-mcp-test-${process.pid}.sock
 try { fs.unlinkSync(sockPath); } catch {}
 
 // Minimal real Unix-socket bridge stub implementing the 4ndr0hands newline-JSON protocol
+const recordedRuns = [];
+let runIdx = 0;
 const mockBridge = net.createServer((conn) => {
   let buf = '';
   conn.on('data', (chunk) => {
@@ -23,6 +25,18 @@ const mockBridge = net.createServer((conn) => {
       conn.end(`${JSON.stringify({ ok: true, url: 'https://example.com', dom_hash: 'deadbeef', count: 1, elements: [{ index: 1, tag: 'button', text: 'Go' }] })}\n`);
     } else if (req.cmd === 'ask') {
       conn.end(`${JSON.stringify({ ok: true, done: true, summary: `Completed: ${req.payload?.prompt}`, steps: [{ step: 1, ok: true }] })}\n`);
+    } else if (req.cmd === 'run') {
+      const seq = runIdx++;
+      recordedRuns.push(req.payload);
+      const opsArr = Array.isArray(req.payload?.ops) ? req.payload.ops : [];
+      const hash = `mcp-hash-${seq}`;
+      conn.end(`${JSON.stringify({
+        ok: true,
+        executed: opsArr,
+        dom_hash: hash,
+        url: 'https://example.com/after',
+        after_dom: { ok: true, url: 'https://example.com/after', dom_hash: hash, count: 1, elements: [] },
+      })}\n`);
     } else {
       conn.end(`${JSON.stringify({ ok: false, error: `unexpected_cmd_${req.cmd}` })}\n`);
     }
@@ -98,11 +112,39 @@ try {
   const ask = await rpc({ id: 4, method: 'tools/call', params: { name: 'browser_ask', arguments: { prompt: 'open settings', max_steps: 4 } } });
   assert.match(ask.result.content[0].text, /Completed: open settings/);
 
-  // 5. unknown tool fails closed
-  const bad = await rpc({ id: 5, method: 'tools/call', params: { name: 'eval_shell', arguments: {} } });
+  // 5. tools/call -> browser_run (60-op atomic pass)
+  const ops60 = [
+    ...Array.from({ length: 59 }, (_v, i) => ({ op: 'input', index: i + 1, value: `m-${i}` })),
+    { op: 'done', summary: 'MCP done' },
+  ];
+  recordedRuns.length = 0;
+  runIdx = 0;
+  const run60 = await rpc({ id: 5, method: 'tools/call', params: { name: 'browser_run', arguments: { expected_dom_hash: 'deadbeef', ops: ops60 } } });
+  assert.equal(run60.result.isError, undefined);
+  assert.equal(recordedRuns.length, 1);
+  assert.equal(recordedRuns[0].ops.length, 60);
+
+  // 5b. tools/call -> browser_run (60-op auto-chunked with max_ops: 25)
+  recordedRuns.length = 0;
+  runIdx = 10;
+  const runChunked = await rpc({ id: 6, method: 'tools/call', params: { name: 'browser_run', arguments: { expected_dom_hash: 'deadbeef', max_ops: 25, ops: ops60 } } });
+  assert.equal(runChunked.result.isError, undefined);
+  const chunkBody = JSON.parse(runChunked.result.content[0].text);
+  assert.equal(chunkBody.chunks, 3);
+  assert.equal(chunkBody.executed.length, 60);
+  assert.deepEqual(recordedRuns.map((r) => r.ops.length), [25, 25, 10]);
+  assert.equal(recordedRuns[0].expected_dom_hash, 'deadbeef');
+  assert.equal(recordedRuns[1].expected_dom_hash, 'mcp-hash-10');
+  assert.equal(recordedRuns[2].expected_dom_hash, 'mcp-hash-11');
+  assert.equal(recordedRuns[0].ops.some((o) => o.op === 'done'), false);
+  assert.equal(recordedRuns[1].ops.some((o) => o.op === 'done'), false);
+  assert.equal(recordedRuns[2].ops[9].op, 'done');
+
+  // 6. unknown tool fails closed
+  const bad = await rpc({ id: 7, method: 'tools/call', params: { name: 'eval_shell', arguments: {} } });
   assert.equal(bad.result.isError, true);
 
-  console.log('MCP_TESTS_PASSED: initialize=ok, tools_list=5, status=ok, ask=ok, unknown_tool=blocked');
+  console.log('MCP_TESTS_PASSED: initialize=ok, tools_list=5, status=ok, ask=ok, run_60=ok, run_chunked=ok, unknown_tool=blocked');
 } finally {
   mcp.kill();
   mockBridge.close();

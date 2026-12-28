@@ -65,6 +65,8 @@
     for (const el of nodes) {
       if (!isVisible(el)) continue;
       if (el.closest?.('[data-4ndr0hands-hud="1"]')) continue;
+      const isSelect = el.tagName === 'SELECT';
+      const isCheckable = el.tagName === 'INPUT' && /^(radio|checkbox)$/i.test(el.getAttribute('type') || '');
       const meta = Core.sanitizeNodeMeta({
         index: idx,
         tag: el.tagName,
@@ -74,10 +76,13 @@
         id: el.id,
         autocomplete: el.getAttribute('autocomplete'),
         ariaLabel: resolveAccessibleLabel(el),
+        label: Core.resolveFormLabel(el, document),
         placeholder: el.getAttribute('placeholder'),
         contentEditable: el.isContentEditable === true,
         href: el.tagName === 'A' ? el.getAttribute('href') : '',
-        text: (el.innerText || el.textContent || '').trim(),
+        checked: isCheckable ? Boolean(el.checked) : false,
+        options: isSelect ? Core.extractSelectOptions(el) : undefined,
+        text: isSelect ? '' : (el.innerText || el.textContent || '').trim(),
         value: 'value' in el ? el.value : undefined,
       });
       indexMap.set(idx, el);
@@ -502,6 +507,31 @@
     target.dispatchEvent(new KeyboardEvent('keyup', opts));
   }
 
+  function setSelectValue(el, rawVal) {
+    const target = String(rawVal ?? '');
+    const opts = el.options ? Array.from(el.options) : [];
+    let nextVal = target;
+    if (opts.length > 0) {
+      const exactVal = opts.find((o) => String(o.value) === target);
+      if (exactVal) {
+        nextVal = String(exactVal.value);
+      } else {
+        const trimmedTarget = target.trim();
+        const exactText = opts.find((o) => String(o.text ?? o.textContent ?? '').trim() === trimmedTarget);
+        if (exactText) nextVal = String(exactText.value);
+      }
+    }
+    const proto = globalThis.HTMLSelectElement?.prototype;
+    const nativeSetter = proto ? Object.getOwnPropertyDescriptor(proto, 'value')?.set : null;
+    if (nativeSetter) {
+      try { nativeSetter.call(el, nextVal); } catch { el.value = nextVal; }
+    } else {
+      el.value = nextVal;
+    }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
   async function runPacket(packet) {
     aborted = false;
     const v = Core.validatePacket(packet);
@@ -515,61 +545,157 @@
     const executed = [];
     let taskApproved = false;
     let doneSummary = null;
+    let lastActionIdx = -1;
+    for (let i = 0; i < v.ops.length; i++) {
+      if (v.ops[i].op === 'done') break;
+      lastActionIdx = i;
+    }
+    const settleRoot = document.documentElement || document.body;
+    let chunkSettler = null;
+    const ensureChunkSettler = () => {
+      if (!chunkSettler) {
+        chunkSettler = Core.createDomSettler(settleRoot, {
+          quietMs: 200,
+          initialQuietMs: 250,
+          timeoutMs: 1500,
+          shouldAbort: () => aborted,
+        });
+      }
+      chunkSettler.markTrigger();
+    };
 
-    for (const step of v.ops) {
+    try {
+      for (let i = 0; i < v.ops.length; i++) {
+        const step = v.ops[i];
+        if (aborted) return { ok: false, error: 'aborted', executed };
+
+        if (step.op === 'done') {
+          doneSummary = step.summary || 'Task completed.';
+          executed.push(step);
+          break;
+        }
+
+        if (step.op === 'wait') {
+          await new Promise((r) => setTimeout(r, step.ms));
+          executed.push(step);
+          continue;
+        }
+
+        if (step.op === 'scroll' && typeof step.dy === 'number') {
+          window.scrollBy({ top: step.dy, behavior: 'instant' });
+          executed.push(step);
+          continue;
+        }
+
+        const el = (step.op === 'press_key' && step.index === undefined && !step.selector)
+          ? (document.activeElement || document.body)
+          : resolveTarget(step);
+        if (!el) return { ok: false, error: 'target_not_found', step, executed };
+        el.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+
+        const meta = typeof step.index === 'number' ? metaMap.get(step.index) : null;
+        const isSensitiveTarget = Boolean(meta?.sensitive);
+        const policyRequires = Core.requiresApproval(step, meta, v.gate_policy);
+        const needsGate = (v.require_approval && !taskApproved && policyRequires) || isSensitiveTarget;
+
+        if (needsGate) {
+          const label = step.op === 'press_key'
+            ? `press_key ${step.key}`
+            : `${step.op} #${step.index ?? step.selector} (${(el.innerText || meta?.label || resolveAccessibleLabel(el) || el.tagName).slice(0, 32)})`;
+          const choice = await promptApproval(el, label, v.allow_task_option && !isSensitiveTarget);
+          if (choice === 'cancel') return { ok: false, error: 'user_cancelled', step, executed };
+          if (choice === 'allow_task') taskApproved = true;
+        }
+
+        const isTrailing = i === lastActionIdx;
+        const nextStep = i + 1 < v.ops.length ? v.ops[i + 1] : null;
+        const nextUsesSelector = Boolean(nextStep && typeof nextStep.selector === 'string');
+
+        if (step.op === 'click') {
+          ensureChunkSettler();
+          if (isTrailing) {
+            dispatchClickSequence(el);
+            executed.push(step);
+          } else {
+            const stepSettler = Core.createDomSettler(settleRoot, {
+              quietMs: 150,
+              initialQuietMs: nextUsesSelector ? 250 : 40,
+              timeoutMs: 1500,
+              shouldAbort: () => aborted,
+            });
+            try {
+              dispatchClickSequence(el);
+            } catch (err) {
+              stepSettler.cancel();
+              throw err;
+            }
+            executed.push(step);
+            await stepSettler.wait();
+          }
+        } else if (step.op === 'input') {
+          setInputValue(el, step.value, step.clear !== false);
+          executed.push(step);
+        } else if (step.op === 'select') {
+          ensureChunkSettler();
+          if (isTrailing) {
+            setSelectValue(el, step.value);
+            executed.push(step);
+          } else {
+            const stepSettler = Core.createDomSettler(settleRoot, {
+              quietMs: 150,
+              initialQuietMs: nextUsesSelector ? 250 : 40,
+              timeoutMs: 1500,
+              shouldAbort: () => aborted,
+            });
+            try {
+              setSelectValue(el, step.value);
+            } catch (err) {
+              stepSettler.cancel();
+              throw err;
+            }
+            executed.push(step);
+            await stepSettler.wait();
+          }
+        } else if (step.op === 'press_key') {
+          if (step.key === 'Enter' || step.key === 'Space') {
+            ensureChunkSettler();
+            if (isTrailing) {
+              dispatchKey(el, step.key);
+              executed.push(step);
+            } else {
+              const stepSettler = Core.createDomSettler(settleRoot, {
+                quietMs: 150,
+                initialQuietMs: nextUsesSelector ? 250 : 40,
+                timeoutMs: 1500,
+                shouldAbort: () => aborted,
+              });
+              try {
+                dispatchKey(el, step.key);
+              } catch (err) {
+                stepSettler.cancel();
+                throw err;
+              }
+              executed.push(step);
+              await stepSettler.wait();
+            }
+          } else {
+            dispatchKey(el, step.key);
+            executed.push(step);
+          }
+        } else if (step.op === 'scroll') {
+          el.scrollIntoView({ block: 'center', behavior: 'instant' });
+          executed.push(step);
+        } else {
+          executed.push(step);
+        }
+      }
+
+      if (chunkSettler) {
+        await chunkSettler.wait();
+      }
       if (aborted) return { ok: false, error: 'aborted', executed };
-
-      if (step.op === 'done') {
-        doneSummary = step.summary || 'Task completed.';
-        executed.push(step);
-        break;
-      }
-
-      if (step.op === 'wait') {
-        await new Promise((r) => setTimeout(r, step.ms));
-        executed.push(step);
-        continue;
-      }
-
-      if (step.op === 'scroll' && typeof step.dy === 'number') {
-        window.scrollBy({ top: step.dy, behavior: 'instant' });
-        executed.push(step);
-        continue;
-      }
-
-      const el = (step.op === 'press_key' && step.index === undefined && !step.selector)
-        ? (document.activeElement || document.body)
-        : resolveTarget(step);
-      if (!el) return { ok: false, error: 'target_not_found', step, executed };
-      el.scrollIntoView?.({ block: 'center', behavior: 'instant' });
-
-      const meta = typeof step.index === 'number' ? metaMap.get(step.index) : null;
-      const isSensitiveTarget = Boolean(meta?.sensitive);
-      const policyRequires = Core.requiresApproval(step, meta, v.gate_policy);
-      const needsGate = (v.require_approval && !taskApproved && policyRequires) || isSensitiveTarget;
-
-      if (needsGate) {
-        const label = step.op === 'press_key'
-          ? `press_key ${step.key}`
-          : `${step.op} #${step.index ?? step.selector} (${(el.innerText || resolveAccessibleLabel(el) || el.tagName).slice(0, 32)})`;
-        const choice = await promptApproval(el, label, v.allow_task_option && !isSensitiveTarget);
-        if (choice === 'cancel') return { ok: false, error: 'user_cancelled', step, executed };
-        if (choice === 'allow_task') taskApproved = true;
-      }
-
-      if (step.op === 'click') {
-        dispatchClickSequence(el);
-      } else if (step.op === 'input') {
-        setInputValue(el, step.value, step.clear !== false);
-      } else if (step.op === 'select') {
-        el.value = step.value;
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-      } else if (step.op === 'press_key') {
-        dispatchKey(el, step.key);
-      } else if (step.op === 'scroll') {
-        el.scrollIntoView({ block: 'center', behavior: 'instant' });
-      }
-      executed.push(step);
+    } finally {
+      chunkSettler?.cancel();
     }
 
     const after = dumpDom();
@@ -581,6 +707,7 @@
       task_approved: taskApproved,
       dom_hash: after.dom_hash,
       url: after.url,
+      after_dom: { ok: true, ...after },
     };
   }
 

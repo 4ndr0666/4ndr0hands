@@ -76,4 +76,11 @@ assert.doesNotMatch(html, /id="opsLog"[^>]*chamfer-box/);
 assert.match(bgJs, /bridgeEnabled:\s*false/, 'background.js must default bridgeEnabled to false');
 assert.match(bgJs, /disarmBridgeAutoConnect\(\)/, 'background.js must disarm auto-connect when bridge is offline');
 
+// Version sync across package.json, extension/manifest.json, and MCP SERVER_INFO
+const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const mcpJs = fs.readFileSync(new URL('../bin/4ndr0hands-mcp.mjs', import.meta.url), 'utf8');
+assert.equal(pkg.version, '1.6.0', 'package.json version must be 1.6.0');
+assert.equal(manifest.version, pkg.version, 'manifest.json version must match package.json');
+assert.match(mcpJs, new RegExp(`SERVER_INFO\\s*=\\s*\\{\\s*name:\\s*'4ndr0hands',\\s*version:\\s*'${pkg.version.replace(/\./g, '\\.')}'\\s*\\}`), 'MCP SERVER_INFO version must match package.json');
+
 console.log('UI_PARITY_PASSED: unified_sidepanel=ok, gate1_chamfer=ok, gate2_brushed_substrate=ok, gate3_typography_glyph=ok, gate4_a11y_hygiene=ok');
