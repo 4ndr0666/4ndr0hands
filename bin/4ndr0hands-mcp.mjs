@@ -9,7 +9,7 @@ import readline from 'node:readline';
 const RUNTIME_DIR = process.env.XDG_RUNTIME_DIR || `/tmp/4ndr0hands-${process.getuid?.() ?? 'user'}`;
 const SOCK_PATH = process.env.ANDR0HANDS_SOCK || path.join(RUNTIME_DIR, '4ndr0hands.sock');
 const PROTOCOL_VERSION = '2024-11-05';
-const SERVER_INFO = { name: '4ndr0hands', version: '1.5.7' };
+const SERVER_INFO = { name: '4ndr0hands', version: '1.5.8' };
 
 const TOOLS = [
   {

@@ -6,13 +6,53 @@ import http from 'node:http';
 import net from 'node:net';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
+function loadSavedConfig() {
+  const xdgConfig = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+  const cfgPath = process.env.ANDR0HANDS_CONFIG || path.join(xdgConfig, '4ndr0hands', 'config.json');
+  try {
+    const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function copyTokenToClipboard(token) {
+  if (process.env.ANDR0HANDS_NO_CLIP === '1' || process.argv.includes('--no-clip')) return false;
+  const candidates = [];
+  if (process.env.WAYLAND_DISPLAY) candidates.push(['wl-copy', []]);
+  if (process.env.DISPLAY) {
+    candidates.push(['xclip', ['-selection', 'clipboard']]);
+    candidates.push(['xsel', ['--clipboard', '--input']]);
+  }
+  if (process.platform === 'darwin') candidates.push(['pbcopy', []]);
+  for (const [cmd, args] of candidates) {
+    try {
+      const res = spawnSync(cmd, args, {
+        input: token,
+        stdio: ['pipe', 'ignore', 'ignore'],
+        timeout: 1500,
+      });
+      if (!res.error && res.status === 0) return true;
+    } catch {}
+  }
+  return false;
+}
+
+const SAVED_CFG = loadSavedConfig();
 const RUNTIME_DIR = process.env.XDG_RUNTIME_DIR || `/tmp/4ndr0hands-${process.getuid?.() ?? 'user'}`;
 const SOCK_PATH = process.env.ANDR0HANDS_SOCK || path.join(RUNTIME_DIR, '4ndr0hands.sock');
 const TOKEN_PATH = process.env.ANDR0HANDS_TOKEN || path.join(RUNTIME_DIR, '4ndr0hands.token');
-const PORT = Number(process.env.ANDR0HANDS_PORT || 17777);
-const PINNED_EXT_ID = (process.env.ANDR0HANDS_EXT_ID || '').trim();
+const PORT = Number(process.env.ANDR0HANDS_PORT ?? SAVED_CFG.port ?? 17777);
+const PINNED_EXT_ID = (
+  process.env.ANDR0HANDS_EXT_ID !== undefined
+    ? process.env.ANDR0HANDS_EXT_ID
+    : (SAVED_CFG.extId || '')
+).trim();
 const WS_MAGIC = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_FRAME_BYTES = 16 * 1024 * 1024;
 const MAX_UNIX_LINE_BYTES = 4 * 1024 * 1024;
@@ -302,10 +342,12 @@ unixServer.listen(SOCK_PATH, () => {
   fs.chmodSync(SOCK_PATH, 0o600);
   httpServer.listen(PORT, '127.0.0.1', () => {
     const actualPort = httpServer.address().port;
+    const tokenCopied = copyTokenToClipboard(SESSION_TOKEN);
     console.log(JSON.stringify({
       event: 'ready',
       sock: SOCK_PATH,
       token_file: TOKEN_PATH,
+      token_copied: tokenCopied,
       ws: `ws://127.0.0.1:${actualPort}`,
       pinned_ext_id: PINNED_EXT_ID || 'any-32-char-chrome-extension',
     }));

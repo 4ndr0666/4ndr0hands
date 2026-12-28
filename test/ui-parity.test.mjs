@@ -66,4 +66,8 @@ assert.doesNotMatch(spJs, /\.includes\(['"](?:generativelanguage\.googleapis\.co
 assert.match(html, /class="chamfer-box log-frame"/);
 assert.doesNotMatch(html, /id="opsLog"[^>]*chamfer-box/);
 
+// Offline bridge safety: bridgeEnabled must default false and disarm on refused handshake
+assert.match(bgJs, /bridgeEnabled:\s*false/, 'background.js must default bridgeEnabled to false');
+assert.match(bgJs, /disarmBridgeAutoConnect\(\)/, 'background.js must disarm auto-connect when bridge is offline');
+
 console.log('UI_PARITY_PASSED: unified_sidepanel=ok, gate1_chamfer=ok, gate2_brushed_substrate=ok, gate3_typography_glyph=ok, gate4_a11y_hygiene=ok');

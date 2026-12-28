@@ -1,6 +1,6 @@
 {
   "name": "4ndr0hands",
-  "version": "1.5.7",
+  "version": "1.5.8",
   "description": "4ndr0tools by 4NDR0MEDA Research \u2014 Zero-dependency CLI + MCP server + Origin-pinned WS bridge + Thorium MV3 multi-tab DOM agent & unified brushed-metal Side Panel (3lectric6lass v1.2)",
   "type": "module",
   "license": "MIT",
@@ -10,13 +10,15 @@
   "bin": {
     "4ndr0hands": "./bin/4ndr0hands.mjs",
     "4ndr0hands-bridge": "./bin/4ndr0hands-bridge.mjs",
-    "4ndr0hands-mcp": "./bin/4ndr0hands-mcp.mjs"
+    "4ndr0hands-mcp": "./bin/4ndr0hands-mcp.mjs",
+    "4ndr0hands-setup": "./bin/4ndr0hands-setup.mjs"
   },
   "scripts": {
+    "setup": "node ./bin/4ndr0hands-setup.mjs",
     "bridge": "node ./bin/4ndr0hands-bridge.mjs",
     "mcp": "node ./bin/4ndr0hands-mcp.mjs",
     "test": "node ./test/bridge.test.mjs && node ./test/controller.test.mjs && node ./test/mcp.test.mjs && node ./test/ui-parity.test.mjs",
-    "verify:syntax": "node --check ./bin/4ndr0hands.mjs && node --check ./bin/4ndr0hands-bridge.mjs && node --check ./bin/4ndr0hands-mcp.mjs && node --check ./extension/background.js && node --check ./extension/content.js && node --check ./extension/dom-core.js && node --check ./extension/sidepanel.js",
+    "verify:syntax": "node --check ./bin/4ndr0hands.mjs && node --check ./bin/4ndr0hands-bridge.mjs && node --check ./bin/4ndr0hands-mcp.mjs && node --check ./bin/4ndr0hands-setup.mjs && node --check ./extension/background.js && node --check ./extension/content.js && node --check ./extension/dom-core.js && node --check ./extension/sidepanel.js",
     "verify:all": "npm run verify:syntax && npm test"
   }
 }

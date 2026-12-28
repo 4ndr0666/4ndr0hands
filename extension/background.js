@@ -11,6 +11,7 @@ const DEFAULTS = {
   llmApiKey: '',
   allowlist: '',
   gatePolicy: 'tiered',
+  bridgeEnabled: false,
 };
 
 let ws = null;
@@ -544,17 +545,37 @@ async function handleRpc(msg) {
   });
 }
 
+function setKeepaliveAlarm(enabled) {
+  if (enabled) {
+    chrome.alarms.create('4ndr0hands-keepalive', { periodInMinutes: 0.4 });
+  } else {
+    chrome.alarms.clear('4ndr0hands-keepalive');
+  }
+}
+
+async function disarmBridgeAutoConnect() {
+  cfg.bridgeEnabled = false;
+  setKeepaliveAlarm(false);
+  try { await chrome.storage.local.set({ bridgeEnabled: false }); } catch {}
+}
+
 async function connect() {
   if (manualDrop) return;
   await loadConfig();
-  if (!cfg.token) return;
+  if (!cfg.bridgeEnabled || !cfg.token) {
+    setKeepaliveAlarm(false);
+    return;
+  }
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
 
   wsAuthed = false;
+  let openedOnce = false;
   const socket = new WebSocket(`ws://127.0.0.1:${Number(cfg.port) || 17777}`);
   ws = socket;
 
   socket.addEventListener('open', () => {
+    openedOnce = true;
+    setKeepaliveAlarm(true);
     socket.send(JSON.stringify({ type: 'auth', token: cfg.token }));
   });
 
@@ -562,7 +583,12 @@ async function connect() {
     let msg;
     try { msg = JSON.parse(ev.data); } catch { return; }
     if (msg.type === 'auth_ok') { wsAuthed = true; return; }
-    if (msg.type === 'auth_err') { wsAuthed = false; socket.close(); return; }
+    if (msg.type === 'auth_err') {
+      wsAuthed = false;
+      await disarmBridgeAutoConnect();
+      socket.close();
+      return;
+    }
     if (!msg.id) return;
 
     try {
@@ -573,15 +599,18 @@ async function connect() {
     }
   });
 
-  socket.addEventListener('close', () => {
+  const onDown = () => {
     if (ws === socket) { ws = null; wsAuthed = false; }
-  });
-  socket.addEventListener('error', () => {
-    if (ws === socket) { ws = null; wsAuthed = false; }
-  });
+    // If handshake never opened (bridge offline / ERR_CONNECTION_REFUSED), disarm auto-connect
+    // so the MV3 service worker never enters a perpetual error-logging loop in chrome://extensions.
+    if (!openedOnce) {
+      disarmBridgeAutoConnect();
+    }
+  };
+  socket.addEventListener('close', onDown);
+  socket.addEventListener('error', onDown);
 }
 
-chrome.alarms.create('4ndr0hands-keepalive', { periodInMinutes: 0.4 });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === '4ndr0hands-keepalive') connect();
 });
@@ -610,15 +639,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === '4ndr0hands_bridge_reconnect') {
     manualDrop = false;
     if (ws) { try { ws.close(); } catch {} ws = null; }
-    connect().then(() => sendResponse({ ok: true }));
+    chrome.storage.local.set({ bridgeEnabled: true })
+      .then(() => { setKeepaliveAlarm(true); return connect(); })
+      .then(() => sendResponse({ ok: true }))
+      .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
     return true;
   }
   if (msg?.type === '4ndr0hands_bridge_disconnect') {
     manualDrop = true;
     wsAuthed = false;
     if (ws) { try { ws.close(); } catch {} ws = null; }
-    sendResponse({ ok: true });
-    return false;
+    disarmBridgeAutoConnect().then(() => sendResponse({ ok: true }));
+    return true;
   }
   return false;
 });

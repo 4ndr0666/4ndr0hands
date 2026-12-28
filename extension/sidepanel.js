@@ -32,6 +32,7 @@ const bridgeState = document.getElementById('bridgeState');
 const extIdEl = document.getElementById('extId');
 
 let gatePolicy = 'tiered';
+let fullExtId = '';
 
 function appendLog(text, kind = '') {
   const row = document.createElement('div');
@@ -123,9 +124,21 @@ async function refreshBridgeStatus() {
   const connected = Boolean(res?.connected);
   bridgeChip.classList.toggle('active', connected);
   bridgeState.textContent = connected ? 'ONLINE' : 'OFFLINE';
-  extIdEl.textContent = res?.extId || 'UNKNOWN';
-  extIdEl.title = res?.extId || '';
+  fullExtId = res?.extId || '';
+  extIdEl.textContent = fullExtId || 'UNKNOWN';
+  extIdEl.title = fullExtId ? `${fullExtId} (click to copy)` : '';
+  extIdEl.style.cursor = fullExtId ? 'pointer' : '';
 }
+
+extIdEl.addEventListener('click', async () => {
+  if (!fullExtId) return;
+  try {
+    await navigator.clipboard.writeText(fullExtId);
+    appendLog(`Copied EXT ID (${fullExtId})`, 'ok');
+  } catch {
+    appendLog(`EXT ID: ${fullExtId}`, 'ok');
+  }
+});
 
 async function init() {
   const stored = await chrome.storage.local.get([...CONFIG_FIELDS, 'gatePolicy']);

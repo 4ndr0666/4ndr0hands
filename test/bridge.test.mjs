@@ -57,7 +57,7 @@ function connectRawWs(port, origin) {
 }
 
 const bridge = spawn(process.execPath, [bridgePath], {
-  env: { ...process.env, XDG_RUNTIME_DIR: dir, ANDR0HANDS_PORT: '0', ANDR0HANDS_EXT_ID: extId },
+  env: { ...process.env, XDG_RUNTIME_DIR: dir, ANDR0HANDS_PORT: '0', ANDR0HANDS_EXT_ID: extId, ANDR0HANDS_NO_CLIP: '1' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 
@@ -177,7 +177,45 @@ try {
   assert.doesNotMatch(bridgeSrc, /Math\.min\(Math\.max\(Number\(req\.timeoutMs\)/);
 
   good.sock.destroy();
-  console.log('ALL_TESTS_PASSED: perms=0600, cswsh=403, wrong_ext=403, auth=ok, dump=ok, run=ok, dump_run=ok, resource_bounds=ok');
+  // 7. Setup CLI dry-run + config.json extId auto-load verification
+  const setupPath = path.resolve('bin/4ndr0hands-setup.mjs');
+  const fakeCfgDir = path.join(dir, 'cfg');
+  const fakeCfgFile = path.join(fakeCfgDir, 'config.json');
+  const { stdout: setupOut } = await execFileAsync(process.execPath, [setupPath, '--ext-id', extId, '--dry-run'], {
+    env: { ...process.env, ANDR0HANDS_CONFIG: fakeCfgFile },
+  });
+  const setupRes = JSON.parse(setupOut);
+  assert.equal(setupRes.ok, true);
+  assert.equal(setupRes.ext_id, extId);
+  assert.equal(setupRes.ext_source, 'flag');
+
+  // Verify bridge auto-loads extId from ANDR0HANDS_CONFIG when ANDR0HANDS_EXT_ID is unset
+  fs.mkdirSync(fakeCfgDir, { recursive: true });
+  fs.writeFileSync(fakeCfgFile, JSON.stringify({ extId, port: 0 }), { mode: 0o600 });
+  const cfgBridgeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'suk-cfg-bridge-'));
+  const cfgEnv = { ...process.env, XDG_RUNTIME_DIR: cfgBridgeDir, ANDR0HANDS_CONFIG: fakeCfgFile, ANDR0HANDS_NO_CLIP: '1' };
+  delete cfgEnv.ANDR0HANDS_EXT_ID;
+  delete cfgEnv.ANDR0HANDS_PORT;
+  const cfgBridge = spawn(process.execPath, [bridgePath], { env: cfgEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    const cfgReady = await new Promise((resolve, reject) => {
+      let buf = '';
+      cfgBridge.stdout.on('data', (d) => {
+        buf += d.toString();
+        const nl = buf.indexOf('\n');
+        if (nl !== -1) resolve(JSON.parse(buf.slice(0, nl)));
+      });
+      cfgBridge.on('error', reject);
+      setTimeout(() => reject(new Error('cfg bridge ready timeout')), 5000);
+    });
+    assert.equal(cfgReady.pinned_ext_id, extId, 'bridge must auto-load extId from config.json');
+  } finally {
+    cfgBridge.kill('SIGTERM');
+    await new Promise((r) => cfgBridge.once('exit', r));
+    fs.rmSync(cfgBridgeDir, { recursive: true, force: true });
+  }
+
+  console.log('ALL_TESTS_PASSED: perms=0600, cswsh=403, wrong_ext=403, auth=ok, dump=ok, run=ok, dump_run=ok, setup_config=ok, resource_bounds=ok');
 } finally {
   bridge.kill('SIGTERM');
   await new Promise((r) => bridge.once('exit', r));
